@@ -1,0 +1,24 @@
+[package]
+name = "dezon-wallet"
+version.workspace = true
+edition.workspace = true
+description = "Dezon wallet CLI binary (dezon-wallet): keys, staking, bridging, Colony launch"
+
+[dependencies]
+dezon-core = { workspace = true }
+dezon-colony = { workspace = true }
+tokio = { workspace = true }
+anyhow = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+clap = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+serde_yaml = { workspace = true }
+hex = { workspace = true }
+reqwest = { workspace = true }
+chrono = { workspace = true }
+
+[[bin]]
+name = "dezon-wallet"
+path = "src/main.rs"

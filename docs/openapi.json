@@ -1,0 +1,1406 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Dezon Blockchain API",
+    "description": "REST API for the Dezon blockchain node. Provides endpoints for chain queries, token transfers, RAG proposals, staking, multisig treasury operations, sub-chain management, and cross-chain bridging.",
+    "license": {
+      "name": ""
+    },
+    "version": "0.2.0"
+  },
+  "paths": {
+    "/api/balance/{address}": {
+      "get": {
+        "tags": [
+          "balance"
+        ],
+        "operationId": "handle_balance",
+        "parameters": [
+          {
+            "name": "address",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BalanceResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/bridge/deposit": {
+      "post": {
+        "tags": [
+          "bridge"
+        ],
+        "operationId": "handle_bridge_deposit",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BridgeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BridgeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/bridge/withdraw": {
+      "post": {
+        "tags": [
+          "bridge"
+        ],
+        "operationId": "handle_bridge_withdraw",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BridgeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BridgeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/chain/info": {
+      "get": {
+        "tags": [
+          "chain"
+        ],
+        "operationId": "handle_chain_info",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChainInfoResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/colony/create": {
+      "post": {
+        "tags": [
+          "colony"
+        ],
+        "operationId": "handle_colony_create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ColonyCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ColonyInfoResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/colony/{id}": {
+      "get": {
+        "tags": [
+          "colony"
+        ],
+        "operationId": "handle_colony_info",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ColonyInfoResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/colony/{id}/approve": {
+      "post": {
+        "tags": [
+          "colony"
+        ],
+        "operationId": "handle_colony_approve",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ColonyApproveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ColonyInfoResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/colony/{id}/config": {
+      "get": {
+        "tags": [
+          "colony"
+        ],
+        "operationId": "handle_colony_config_get",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "colony"
+        ],
+        "operationId": "handle_colony_config_put",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ColonyUpdateConfigRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ColonyInfoResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/colony/{id}/join": {
+      "post": {
+        "tags": [
+          "colony"
+        ],
+        "operationId": "handle_colony_join",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ColonyJoinRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ColonyInfoResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/colony/{id}/submit-tx": {
+      "post": {
+        "tags": [
+          "colony"
+        ],
+        "operationId": "handle_colony_submit_tx",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ColonySubmitTxRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ColonyInfoResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/multisig/build": {
+      "post": {
+        "tags": [
+          "multisig"
+        ],
+        "operationId": "handle_multisig_build",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MultisigBuildRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MultisigBuildResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/multisig/execute": {
+      "post": {
+        "tags": [
+          "multisig"
+        ],
+        "operationId": "handle_multisig_execute",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MultisigExecuteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MultisigExecuteResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/multisig/{address}": {
+      "get": {
+        "tags": [
+          "multisig"
+        ],
+        "operationId": "handle_multisig_info",
+        "parameters": [
+          {
+            "name": "address",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MultisigInfoResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/nonce/{address}": {
+      "get": {
+        "tags": [
+          "nonce"
+        ],
+        "operationId": "handle_nonce",
+        "parameters": [
+          {
+            "name": "address",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NonceResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/proposals": {
+      "post": {
+        "tags": [
+          "proposals"
+        ],
+        "operationId": "handle_submit_proposal",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProposalRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProposalResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/stake": {
+      "post": {
+        "tags": [
+          "staking"
+        ],
+        "operationId": "handle_stake",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StakeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StakeResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/stake/{address}": {
+      "get": {
+        "tags": [
+          "staking"
+        ],
+        "operationId": "handle_stake_info",
+        "parameters": [
+          {
+            "name": "address",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StakeInfoResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/status": {
+      "get": {
+        "tags": [
+          "status"
+        ],
+        "operationId": "handle_status",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/transfer": {
+      "post": {
+        "tags": [
+          "transfers"
+        ],
+        "operationId": "handle_transfer",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransferRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "BalanceResponse": {
+        "type": "object",
+        "required": [
+          "address",
+          "balance"
+        ],
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "balance": {
+            "type": "string"
+          }
+        }
+      },
+      "BridgeRequest": {
+        "type": "object",
+        "required": [
+          "colony_id",
+          "direction",
+          "amount",
+          "recipient"
+        ],
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "colony_id": {
+            "type": "string"
+          },
+          "direction": {
+            "type": "string"
+          },
+          "recipient": {
+            "type": "string"
+          }
+        }
+      },
+      "BridgeResponse": {
+        "type": "object",
+        "required": [
+          "accepted",
+          "transfer_id",
+          "direction",
+          "amount",
+          "message"
+        ],
+        "properties": {
+          "accepted": {
+            "type": "boolean"
+          },
+          "amount": {
+            "type": "string"
+          },
+          "direction": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "transfer_id": {
+            "type": "string"
+          }
+        }
+      },
+      "ChainInfoResponse": {
+        "type": "object",
+        "required": [
+          "height",
+          "committee_size",
+          "committee_rotation_interval",
+          "block_timeout_secs",
+          "total_supply"
+        ],
+        "properties": {
+          "block_timeout_secs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "committee_rotation_interval": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "committee_size": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "height": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "total_supply": {
+            "type": "string"
+          }
+        }
+      },
+      "ColonyApproveRequest": {
+        "type": "object",
+        "required": [
+          "colony_id",
+          "node_id",
+          "approved"
+        ],
+        "properties": {
+          "approved": {
+            "type": "boolean"
+          },
+          "colony_id": {
+            "type": "string"
+          },
+          "node_id": {
+            "type": "string"
+          }
+        }
+      },
+      "ColonyCreateRequest": {
+        "type": "object",
+        "required": [
+          "owner",
+          "config"
+        ],
+        "properties": {
+          "config": {},
+          "owner": {
+            "type": "string"
+          }
+        }
+      },
+      "ColonyInfoResponse": {
+        "type": "object",
+        "required": [
+          "colony_id",
+          "owner",
+          "state",
+          "config"
+        ],
+        "properties": {
+          "colony_id": {
+            "type": "string"
+          },
+          "config": {},
+          "owner": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          }
+        }
+      },
+      "ColonyJoinRequest": {
+        "type": "object",
+        "required": [
+          "colony_id",
+          "node_id",
+          "public_key"
+        ],
+        "properties": {
+          "colony_id": {
+            "type": "string"
+          },
+          "node_id": {
+            "type": "string"
+          },
+          "public_key": {
+            "type": "string"
+          }
+        }
+      },
+      "ColonySubmitTxRequest": {
+        "type": "object",
+        "required": [
+          "colony_id",
+          "device_id",
+          "data_type",
+          "payload"
+        ],
+        "properties": {
+          "colony_id": {
+            "type": "string"
+          },
+          "data_type": {
+            "type": "string"
+          },
+          "device_id": {
+            "type": "string"
+          },
+          "encoding_key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "payload": {
+            "type": "string"
+          }
+        }
+      },
+      "ColonyUpdateConfigRequest": {
+        "type": "object",
+        "required": [
+          "owner",
+          "config"
+        ],
+        "properties": {
+          "config": {},
+          "owner": {
+            "type": "string"
+          }
+        }
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        }
+      },
+      "MultisigBuildRequest": {
+        "type": "object",
+        "required": [
+          "multisig_address",
+          "to_address",
+          "amount"
+        ],
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "multisig_address": {
+            "type": "string"
+          },
+          "to_address": {
+            "type": "string"
+          }
+        }
+      },
+      "MultisigBuildResponse": {
+        "type": "object",
+        "required": [
+          "accepted",
+          "multisig_address",
+          "to_address",
+          "amount",
+          "nonce",
+          "signing_hash",
+          "message"
+        ],
+        "properties": {
+          "accepted": {
+            "type": "boolean"
+          },
+          "amount": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "multisig_address": {
+            "type": "string"
+          },
+          "nonce": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "signing_hash": {
+            "type": "string"
+          },
+          "to_address": {
+            "type": "string"
+          }
+        }
+      },
+      "MultisigExecuteRequest": {
+        "type": "object",
+        "required": [
+          "multisig_address",
+          "to_address",
+          "amount",
+          "signatures"
+        ],
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "multisig_address": {
+            "type": "string"
+          },
+          "signatures": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MultisigExecuteSig"
+            }
+          },
+          "to_address": {
+            "type": "string"
+          }
+        }
+      },
+      "MultisigExecuteResponse": {
+        "type": "object",
+        "required": [
+          "accepted",
+          "tx_hash",
+          "from",
+          "to",
+          "amount",
+          "signatures_count",
+          "message"
+        ],
+        "properties": {
+          "accepted": {
+            "type": "boolean"
+          },
+          "amount": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "signatures_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "to": {
+            "type": "string"
+          },
+          "tx_hash": {
+            "type": "string"
+          }
+        }
+      },
+      "MultisigExecuteSig": {
+        "type": "object",
+        "required": [
+          "signer_index",
+          "signature"
+        ],
+        "properties": {
+          "signature": {
+            "type": "string"
+          },
+          "signer_index": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "MultisigInfoResponse": {
+        "type": "object",
+        "required": [
+          "address",
+          "signers",
+          "threshold",
+          "nonce",
+          "balance"
+        ],
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "balance": {
+            "type": "string"
+          },
+          "nonce": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "signers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "threshold": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "NonceResponse": {
+        "type": "object",
+        "required": [
+          "address",
+          "nonce"
+        ],
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "nonce": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "ProposalRequest": {
+        "type": "object",
+        "required": [
+          "query"
+        ],
+        "properties": {
+          "address": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "query": {
+            "type": "string"
+          }
+        }
+      },
+      "ProposalResponse": {
+        "type": "object",
+        "required": [
+          "accepted",
+          "proposal_id",
+          "message"
+        ],
+        "properties": {
+          "accepted": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string"
+          },
+          "proposal_id": {
+            "type": "string"
+          }
+        }
+      },
+      "StakeInfoResponse": {
+        "type": "object",
+        "required": [
+          "address",
+          "staked_amount",
+          "lock_height",
+          "unlock_height",
+          "active"
+        ],
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "address": {
+            "type": "string"
+          },
+          "lock_height": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "staked_amount": {
+            "type": "string"
+          },
+          "unlock_height": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "StakeRequest": {
+        "type": "object",
+        "required": [
+          "address",
+          "amount"
+        ],
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "StakeResponse": {
+        "type": "object",
+        "required": [
+          "accepted",
+          "address",
+          "amount",
+          "message"
+        ],
+        "properties": {
+          "accepted": {
+            "type": "boolean"
+          },
+          "address": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "StatusResponse": {
+        "type": "object",
+        "required": [
+          "node_type",
+          "chain_height",
+          "peer_id",
+          "is_validator",
+          "api_version"
+        ],
+        "properties": {
+          "api_version": {
+            "type": "string"
+          },
+          "chain_height": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "is_validator": {
+            "type": "boolean"
+          },
+          "node_type": {
+            "type": "string"
+          },
+          "peer_id": {
+            "type": "string"
+          }
+        }
+      },
+      "TransferRequest": {
+        "type": "object",
+        "required": [
+          "sender",
+          "public_key",
+          "to_address",
+          "amount",
+          "nonce",
+          "signature"
+        ],
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "nonce": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "public_key": {
+            "type": "string"
+          },
+          "sender": {
+            "type": "string"
+          },
+          "signature": {
+            "type": "string"
+          },
+          "to_address": {
+            "type": "string"
+          }
+        }
+      },
+      "TransferResponse": {
+        "type": "object",
+        "required": [
+          "accepted",
+          "tx_hash",
+          "from",
+          "to",
+          "amount",
+          "message"
+        ],
+        "properties": {
+          "accepted": {
+            "type": "boolean"
+          },
+          "amount": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "tx_hash": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "status",
+      "description": "Node status and health"
+    },
+    {
+      "name": "chain",
+      "description": "Chain metadata"
+    },
+    {
+      "name": "balance",
+      "description": "Account balance queries"
+    },
+    {
+      "name": "nonce",
+      "description": "Account nonce queries"
+    },
+    {
+      "name": "proposals",
+      "description": "RAG proposal submission"
+    },
+    {
+      "name": "staking",
+      "description": "Token staking operations"
+    },
+    {
+      "name": "transfers",
+      "description": "Coin transfers"
+    },
+    {
+      "name": "multisig",
+      "description": "Multisig treasury operations"
+    },
+    {
+      "name": "colony",
+      "description": "Colony (sub-chain) management"
+    },
+    {
+      "name": "bridge",
+      "description": "Cross-chain bridge operations"
+    }
+  ]
+}

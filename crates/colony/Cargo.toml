@@ -1,0 +1,27 @@
+[package]
+name = "dezon-colony"
+version.workspace = true
+edition.workspace = true
+description = "Dezon Colony registry, lifecycle, checkpointing, bridge, and IoT data pipeline"
+
+[dependencies]
+dezon-core = { workspace = true }
+tokio = { workspace = true }
+anyhow = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+serde_yaml = { workspace = true }
+bincode = { workspace = true }
+hex = { workspace = true }
+blst = { workspace = true }
+sha2 = { workspace = true }
+rlua = { workspace = true }
+aes-gcm = { workspace = true }
+base64 = { workspace = true }
+chrono = { workspace = true }
+rand = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }

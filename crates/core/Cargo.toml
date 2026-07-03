@@ -1,0 +1,33 @@
+[package]
+name = "dezon-core"
+version.workspace = true
+edition.workspace = true
+description = "Dezon core primitives: types, crypto, chain, consensus, RAG"
+
+[dependencies]
+tokio = { workspace = true }
+futures = { workspace = true }
+anyhow = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+bincode = { workspace = true }
+hex = { workspace = true }
+blst = { workspace = true }
+getrandom = { workspace = true }
+sha2 = { workspace = true }
+bip39 = { workspace = true }
+zeroize = { workspace = true }
+hmac = { workspace = true }
+rocksdb = { workspace = true }
+qdrant-client = { workspace = true }
+reqwest = { workspace = true }
+rand_chacha = { workspace = true }
+rand = { workspace = true }
+uuid = { workspace = true }
+chrono = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+tokio-test = { workspace = true }

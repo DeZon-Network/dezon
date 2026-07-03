@@ -1,0 +1,10 @@
+AGENTS.md
+target
+.DS_Store
+
+tmp
+
+# Docker / local runtime state
+.env
+data/
+

@@ -1,0 +1,32 @@
+[package]
+name = "dezon-api"
+version.workspace = true
+edition.workspace = true
+description = "Dezon HTTP API server (axum) for node interactions"
+
+[dependencies]
+dezon-core = { workspace = true }
+dezon-colony = { workspace = true }
+tokio = { workspace = true }
+anyhow = { workspace = true }
+tracing = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+hex = { workspace = true }
+axum = { workspace = true }
+tower = { workspace = true }
+tower-http = { workspace = true }
+utoipa = { workspace = true }
+utoipa-swagger-ui = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+tower = { workspace = true }
+
+[build-dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+utoipa = { workspace = true }
+dezon-core = { workspace = true }
+axum = { workspace = true }
+tokio = { workspace = true }
