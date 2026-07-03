@@ -1,6 +1,6 @@
 //! # dezon-core
 //!
-//! Core primitives for the Dezon RAGChain blockchain:
+//! Core primitives for the Dezon blockchain:
 //! - [`types`] – fundamental data structures (Hash, Address, Block, Transaction, etc.)
 //! - [`crypto`] – BLS signatures, Merkle trees, VRF-based committee selection
 //! - [`chain`] – blockchain core, world state, RocksDB persistence

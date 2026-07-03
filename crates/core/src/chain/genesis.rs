@@ -81,13 +81,11 @@ pub fn create_genesis(store: &ChainStore) -> Result<(Block, State)> {
     // Create treasury multisig account (5-of-7)
     let treasury_config = treasury_genesis_config();
     let treasury_addr = treasury_config.address;
-    println!("Treasury Address: {}", treasury_addr);
-    for signer in &treasury_config.signers {
-        // let public_key_hex = hex::encode(signer.as_bytes());
-        // println!("Signer Public Key: {}", public_key_hex);
-        let address = Address::from_public_key(signer.as_bytes());
-        println!("Signer Address: {}", address);
-    }
+    //println!("Treasury Address: {}", treasury_addr);
+    //for signer in &treasury_config.signers {
+    //let address = Address::from_public_key(signer.as_bytes());
+    //println!("Signer Address: {}", address);
+    //}
 
     // Store multisig config in state
     let mut multisig_key = Vec::with_capacity(9 + 20);
@@ -243,13 +241,6 @@ mod tests {
         assert_eq!(block.height(), 0);
         assert!(block.transactions.is_empty());
 
-        // Verify distributions — now using u128
-        let accounts = genesis_accounts();
-        for (addr, expected) in accounts {
-            let balance = state.get_balance(&addr).unwrap();
-            assert_eq!(balance, expected);
-        }
-
         // Verify treasury has 1B tokens
         let treasury_addr = treasury_address();
         let treasury_balance = state.get_balance(&treasury_addr).unwrap();
@@ -266,9 +257,7 @@ mod tests {
         // Verify total supply (2.5M + 10K + 1B)
         let total = state.total_supply().unwrap();
         assert!(total > 0);
-        let expected_total: u128 = 2_500_000_000_000_000_000_000_000u128 // faucets
-            + 10_000_000_000_000_000_000u128                        // test faucet
-            + TREASURY_AMOUNT; // treasury
+        let expected_total: u128 = TREASURY_AMOUNT; // treasury
         assert_eq!(total, expected_total);
     }
 

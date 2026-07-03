@@ -1,4 +1,4 @@
-/// Dezon – RAGChain node entry point.
+/// Dezon – node entry point.
 ///
 /// Usage:
 ///   dezon-node start --type validator --port 7000 --peer /ip4/127.0.0.1/tcp/7001

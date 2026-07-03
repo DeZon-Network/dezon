@@ -257,7 +257,7 @@ mod tests {
     #[test]
     fn test_chain_ids() {
         let tmp = TempDir::new().unwrap();
-        let mut rt = MultiChainRuntime::init_main(tmp.path()).unwrap();
+        let rt = MultiChainRuntime::init_main(tmp.path()).unwrap();
 
         let ids = rt.chain_ids();
         assert_eq!(ids.len(), 1);

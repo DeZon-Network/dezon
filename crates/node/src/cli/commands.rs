@@ -7,9 +7,9 @@ use tokio::sync::mpsc;
 use dezon_core::crypto::bls::BlsKeyPair;
 use dezon_core::types::{NodeConfig, NodeType};
 
-/// Dezon – RAGChain node CLI.
+/// Dezon – node CLI.
 #[derive(Parser, Debug)]
-#[command(name = "dezon-node", version, about = "RAGChain blockchain node")]
+#[command(name = "dezon-node", version, about = "Dezon blockchain node")]
 pub struct Cli {
     #[command(subcommand)]
     pub command: Commands,

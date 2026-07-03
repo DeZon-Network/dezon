@@ -9,9 +9,7 @@
 
 #[cfg(test)]
 mod similarity_tests {
-    use dezon_core::rag::similarity::{
-        avg_similarity, cosine_similarity, euclidean_distance, meets_threshold,
-    };
+    use dezon_core::rag::similarity::{avg_similarity, cosine_similarity, meets_threshold};
 
     #[test]
     fn test_high_similarity() {
@@ -26,7 +24,6 @@ mod similarity_tests {
     fn test_threshold_boundary() {
         let a = vec![1.0, 0.0, 0.0];
         let b = vec![0.86, 0.5, 0.0];
-        let sim = cosine_similarity(&a, &b);
         // ~0.86, right at threshold
         assert!(meets_threshold(&a, &b, 0.85));
         assert!(!meets_threshold(&a, &b, 0.87));
@@ -49,7 +46,7 @@ mod similarity_tests {
 #[cfg(test)]
 mod proposal_tests {
     use dezon_core::crypto::merkle::MerkleTree;
-    use dezon_core::types::{BlsPublicKey, BlsSignature, RAGProposal};
+    use dezon_core::types::{BlsPublicKey, RAGProposal};
 
     fn make_test_proposal() -> RAGProposal {
         let chunks = vec![
@@ -180,7 +177,7 @@ mod rag_proof_tests {
 
 #[cfg(test)]
 mod merkle_tests {
-    use dezon_core::crypto::merkle::{hash_leaf, hash_pair, MerkleTree};
+    use dezon_core::crypto::merkle::{hash_leaf, MerkleTree};
 
     #[test]
     fn test_large_merkle_tree() {
