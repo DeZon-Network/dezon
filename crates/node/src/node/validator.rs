@@ -5,7 +5,6 @@ use anyhow::Result;
 /// A validator node:
 /// - Everything a full node does
 /// - PLUS: can stake tokens and participate in committees
-/// - PLUS: validates RAG proposals
 /// - PLUS: can propose blocks when selected
 /// - PLUS: participates in BLS signature aggregation
 /// - Has the highest resource requirements

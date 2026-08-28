@@ -158,7 +158,7 @@ mod tests {
     #[test]
     fn test_committee_membership() {
         let addr = Address::new([42u8; 20]);
-        let committee = CommitteeInfo::new(vec![addr.clone()], vec![], 0);
+        let committee = CommitteeInfo::new(vec![addr], vec![], 0);
         assert!(committee.is_member(&addr));
         assert!(!committee.is_member(&Address::new([0u8; 20])));
     }

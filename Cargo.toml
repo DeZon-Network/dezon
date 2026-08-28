@@ -96,15 +96,12 @@ libp2p = { version = "0.55", features = [
 # Persistence – RocksDB
 rocksdb = "0.23"
 
-# Vector DB client (Qdrant Edge)
-qdrant-client = { version = "1", features = ["uuid"] }
-
-# HTTP client for LLM / embedding endpoints
+# HTTP client for REST API calls (node status, wallet ↔ node)
 reqwest = { version = "0.12", features = ["json"] }
 
 # HTTP server
 axum = "0.7"
-tower = "0.4"
+tower = { version = "0.4", features = ["util"] }
 tower-http = { version = "0.5", features = ["cors", "trace"] }
 
 # OpenAPI / Swagger UI
@@ -117,12 +114,10 @@ rand_chacha = "0.3"
 
 # Utilities
 chrono = { version = "0.4", features = ["serde"] }
-uuid = { version = "1", features = ["v3", "v4"] }
 dirs = "6"
 
 # Dev/test dependencies (also usable as regular deps via workspace = true)
 tempfile = "3"
-tokio-test = "0.4"
 
 [profile.release]
 lto = true

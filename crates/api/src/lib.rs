@@ -5,7 +5,7 @@
 //! Provides REST endpoints for:
 //! - Node status and chain info
 //! - Balance queries (per-chain)
-//! - Proposal submission
+//! - Transfers
 //! - Staking operations
 //! - Colony management (create, info)
 //! - Bridge operations (deposit, withdraw)

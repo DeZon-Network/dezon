@@ -35,8 +35,8 @@ struct CommitteeMessage {
         # Announce a new committee formation.
         announcement @0 :CommitteeAnnouncement;
 
-        # A validator's vote on a pending proposal.
-        vote @1 :ValidationVoteMessage;
+        # A validator's vote on a subject (e.g., a block).
+        vote @1 :VoteMessage;
 
         # Signal that a new round/epoch begins (every 10 blocks).
         newRound @2 :NewRound;
@@ -56,28 +56,19 @@ struct CommitteeAnnouncement {
     signature @2 :Data;
 }
 
-# A validation vote from a committee member on a specific proposal.
-struct ValidationVoteMessage {
-    # Hash of the proposal being voted on.
-    proposalHash @0 :Hash;
+# A signed vote from a committee member on a subject hash.
+struct VoteMessage {
+    # Hash of the subject being voted on (e.g., a block hash).
+    subjectHash @0 :Hash;
 
     # The voter's address.
     voter @1 :Address;
 
-    # Whether the validator approved.
+    # Whether the voter approved.
     approved @2 :Bool;
 
-    # Query embedding similarity score.
-    querySimilarity @3 :Float32;
-
-    # Output embedding similarity score.
-    outputSimilarity @4 :Float32;
-
-    # Merkle root of the validator's retrieved chunks.
-    chunkMerkleRoot @5 :Hash;
-
-    # Signature of this vote.
-    signature @6 :Data;
+    # BLS signature of the vote.
+    signature @3 :Data;
 }
 
 # Signal a new consensus round (epoch rotation).

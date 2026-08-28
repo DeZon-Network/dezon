@@ -1,10 +1,8 @@
 /// Dezon – node entry point.
 ///
 /// Usage:
-///   dezon-node start --type validator --port 7000 --peer /ip4/127.0.0.1/tcp/7001
-///   dezon-node submit-proposal --port 8000 "What is the maximum voltage?"
+///   dezon-node start --node-type validator --port 7000 --peer /ip4/127.0.0.1/tcp/7001
 ///   dezon-node status
-///   dezon-node index-kb
 use clap::Parser;
 
 #[tokio::main]

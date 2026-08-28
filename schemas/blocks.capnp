@@ -1,4 +1,4 @@
-# blocks.capnp – Block, Transaction, and RAG-Proof schemas.
+# blocks.capnp – Block and Transaction schemas.
 
 @0xb2c3d4e5f6a7b8c9;
 
@@ -6,47 +6,6 @@ using import "types.capnp".Hash;
 using import "types.capnp".Address;
 using import "types.capnp".Signature;
 using import "types.capnp".BLSAggregate;
-
-# Cryptographic + semantic proof attached to each transaction.
-# Produced by the committee via BLS aggregation and vector similarity checks.
-struct RAGProof {
-    # Aggregated BLS signature from committee members who agreed.
-    aggregateSignature @0 :BLSAggregate;
-
-    # Cosine similarity scores from each validator (query embedding similarity).
-    querySimilarityScores @1 :List(Float32);
-
-    # Cosine similarity scores for output embeddings.
-    outputSimilarityScores @2 :List(Float32);
-
-    # Merkle root commitments from each validator (proves context integrity).
-    contextCommitments @3 :List(Hash);
-
-    # Individual validator votes: (address, approved: bool).
-    validatorVotes @4 :List(ValidatorVote);
-
-    # Minimum similarity threshold required for agreement (e.g. 0.85).
-    agreementThreshold @5 :Float32;
-
-    # Number of committee members required for 2/3 majority.
-    requiredAgreement @6 :UInt32;
-}
-
-# A single validator's vote on a RAG proposal.
-struct ValidatorVote {
-    # Address of the voting validator.
-    voter @0 :Address;
-    # Whether the validator approved the proposal.
-    approved @1 :Bool;
-    # Computed query embedding similarity score.
-    querySimilarity @2 :Float32;
-    # Computed output embedding similarity score.
-    outputSimilarity @3 :Float32;
-    # Validator's own Merkle root of retrieved chunks.
-    merkleRoot @4 :Hash;
-    # Signature of the vote.
-    signature @5 :Data;
-}
 
 # Block header: metadata and commitments for the block.
 struct BlockHeader {
@@ -81,28 +40,19 @@ struct BlockHeader {
     proposerSignature @9 :Data;
 }
 
-# A transaction in a block, wrapping a RAG proposal + proof, or a coin transfer.
+# A transaction in a block: a coin transfer or a multisig transfer.
 struct Transaction {
-    # Transaction type discriminant: 0 = Proposal, 1 = Transfer, 2 = Multisig.
-    txType @7 :UInt8;
+    # Transaction type discriminant: 1 = Transfer, 2 = Multisig.
+    txType @0 :UInt8;
 
-    # Hash of the RAG proposal data (zero hash for transfers).
-    proposalHash @0 :Hash;
+    # Address of the transaction sender / multisig account.
+    proposer @1 :Address;
 
-    # Serialized RAG proposal bytes (empty for transfers).
-    proposalData @1 :Data;
+    # Recipient address (inner recipient for multisig).
+    recipient @2 :Address;
 
-    # The RAG proof produced by the committee (None if pending validation or transfer).
-    ragProof @2 :RAGProof;
-
-    # Address of the transaction proposer / sender.
-    proposer @3 :Address;
-
-    # Recipient address (zero address for proposals).
-    recipient @9 :Address;
-
-    # Amount to transfer (u128 serialized as 16 LE bytes, zero for proposals).
-    amount @8 :Data;
+    # Amount to transfer (u128 serialized as 16 LE bytes).
+    amount @3 :Data;
 
     # Transaction nonce.
     nonce @4 :UInt64;
@@ -114,7 +64,7 @@ struct Transaction {
     signature @6 :Data;
 
     # Multisig payload (only present for TxType::Multisig = 2).
-    multisigPayload @10 :MultisigPayload;
+    multisigPayload @7 :MultisigPayload;
 }
 
 # A single signer's partial signature contribution for a multisig transaction.

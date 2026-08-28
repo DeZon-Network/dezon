@@ -5,7 +5,6 @@
 /// - Checkpointing: Colony anchors BLS-aggregate checkpoints to main chain
 /// - Bridge: lock (main→colony) and unlock (colony→main) with capacity limits
 /// - Per-chain runtime: independent consensus engines per chain
-
 #[cfg(test)]
 mod colony_registry_tests {
     use dezon_colony::registry::{ColonyRegistry, ColonyState};
@@ -25,9 +24,9 @@ mod colony_registry_tests {
 
         // Propose
         let record = registry
-            .propose_colony(creator.clone(), "test-colony".to_string(), escrow, None, 0)
+            .propose_colony(creator, "test-colony".to_string(), escrow, None, 0)
             .unwrap();
-        let colony_id = record.colony_id.clone();
+        let colony_id = record.colony_id;
         assert_eq!(record.state, ColonyState::Pending);
 
         // Activate
@@ -49,7 +48,7 @@ mod colony_registry_tests {
         let record = registry
             .propose_colony(creator, "pausable".to_string(), 500u128, None, 0)
             .unwrap();
-        let colony_id = record.colony_id.clone();
+        let colony_id = record.colony_id;
         registry.activate_colony(&colony_id, [0u8; 32], 1).unwrap();
 
         // Pause
@@ -69,7 +68,7 @@ mod colony_registry_tests {
         let record = registry
             .propose_colony(creator, "test".to_string(), 100u128, None, 0)
             .unwrap();
-        let colony_id = record.colony_id.clone();
+        let colony_id = record.colony_id;
 
         // Cannot pause a pending Colony
         assert!(registry.pause_colony(&colony_id).is_err());
@@ -90,7 +89,7 @@ mod colony_registry_tests {
         let record = registry
             .propose_colony(creator, "slashable".to_string(), 1000u128, None, 0)
             .unwrap();
-        let colony_id = record.colony_id.clone();
+        let colony_id = record.colony_id;
         registry.activate_colony(&colony_id, [0u8; 32], 1).unwrap();
 
         let slashed = registry.slash_colony(&colony_id).unwrap();
@@ -109,7 +108,7 @@ mod colony_registry_tests {
         let record = registry
             .propose_colony(creator, "bridge-test".to_string(), escrow, None, 0)
             .unwrap();
-        let colony_id = record.colony_id.clone();
+        let colony_id = record.colony_id;
         registry.activate_colony(&colony_id, [0u8; 32], 1).unwrap();
 
         let record = registry.get(&colony_id).unwrap();
@@ -137,7 +136,7 @@ mod checkpoint_tests {
         signers: u32,
     ) -> Checkpoint {
         Checkpoint::new(
-            colony_id.clone(),
+            *colony_id,
             height,
             block_hash,
             vec![0u8; 96], // placeholder BLS aggregate signature
@@ -151,7 +150,7 @@ mod checkpoint_tests {
     #[test]
     fn test_checkpoint_monotonic_height() {
         let colony_id = make_colony_id(b"colony-ckpt-1");
-        let mut manager = CheckpointManager::new(colony_id.clone(), 3);
+        let mut manager = CheckpointManager::new(colony_id, 3);
 
         let cp1 = make_checkpoint(&colony_id, 1, [1u8; 32], 4);
         manager.validate_and_record(&cp1).unwrap();
@@ -167,7 +166,7 @@ mod checkpoint_tests {
     #[test]
     fn test_checkpoint_equivocation_detection() {
         let colony_id = make_colony_id(b"colony-equiv");
-        let mut manager = CheckpointManager::new(colony_id.clone(), 3);
+        let mut manager = CheckpointManager::new(colony_id, 3);
 
         let cp1 = make_checkpoint(&colony_id, 1, [1u8; 32], 4);
         manager.validate_and_record(&cp1).unwrap();
@@ -183,7 +182,7 @@ mod checkpoint_tests {
     #[test]
     fn test_checkpoint_idempotent_same_hash() {
         let colony_id = make_colony_id(b"colony-idem");
-        let mut manager = CheckpointManager::new(colony_id.clone(), 3);
+        let mut manager = CheckpointManager::new(colony_id, 3);
 
         let cp = make_checkpoint(&colony_id, 1, [42u8; 32], 4);
         manager.validate_and_record(&cp).unwrap();
@@ -209,13 +208,12 @@ mod bridge_tests {
         let colony_id = make_colony_id(b"bridge-lock");
         let sender = Address::new([1u8; 20]);
         let recipient = Address::new([2u8; 20]);
-        let mut manager =
-            BridgeManager::new(colony_id.clone(), 10_000_000_000_000_000_000u128, 100);
+        let mut manager = BridgeManager::new(colony_id, 10_000_000_000_000_000_000u128, 100);
 
         let transfer = manager
             .initiate_lock(
                 5_000_000_000_000_000_000u128,
-                sender.clone(),
+                sender,
                 recipient,
                 1, // source_height
                 1, // created_at
@@ -233,28 +231,16 @@ mod bridge_tests {
         let sender = Address::new([1u8; 20]);
         let recipient = Address::new([2u8; 20]);
         let escrow = 10_000_000_000_000_000_000u128;
-        let mut manager = BridgeManager::new(colony_id.clone(), escrow, 100);
+        let mut manager = BridgeManager::new(colony_id, escrow, 100);
 
         // First lock succeeds (5/10 capacity used)
         manager
-            .initiate_lock(
-                5_000_000_000_000_000_000u128,
-                sender.clone(),
-                recipient.clone(),
-                1,
-                1,
-            )
+            .initiate_lock(5_000_000_000_000_000_000u128, sender, recipient, 1, 1)
             .unwrap();
 
         // Second lock succeeds (5+4=9/10)
         manager
-            .initiate_lock(
-                4_000_000_000_000_000_000u128,
-                sender.clone(),
-                recipient.clone(),
-                2,
-                2,
-            )
+            .initiate_lock(4_000_000_000_000_000_000u128, sender, recipient, 2, 2)
             .unwrap();
 
         // Third lock should fail (9+2=11 > 10)
@@ -267,29 +253,16 @@ mod bridge_tests {
         let colony_id = make_colony_id(b"bridge-unlock");
         let sender = Address::new([1u8; 20]);
         let recipient = Address::new([2u8; 20]);
-        let mut manager =
-            BridgeManager::new(colony_id.clone(), 10_000_000_000_000_000_000u128, 100);
+        let mut manager = BridgeManager::new(colony_id, 10_000_000_000_000_000_000u128, 100);
 
         // First deposit some tokens (lock)
         manager
-            .initiate_lock(
-                5_000_000_000_000_000_000u128,
-                recipient.clone(),
-                sender.clone(),
-                1,
-                1,
-            )
+            .initiate_lock(5_000_000_000_000_000_000u128, recipient, sender, 1, 1)
             .unwrap();
 
         // Unlock should work (unlock ≤ locked)
         let transfer = manager
-            .initiate_unlock(
-                2_000_000_000_000_000_000u128,
-                sender.clone(),
-                recipient,
-                10,
-                10,
-            )
+            .initiate_unlock(2_000_000_000_000_000_000u128, sender, recipient, 10, 10)
             .unwrap();
         assert_eq!(transfer.direction, TransferDirection::Unlock);
     }
@@ -314,8 +287,7 @@ mod multichain_runtime_tests {
 
         // 2. Colony A
         let colony_a_id = ColonyId::from_seed("colony-alpha");
-        let mut params_a =
-            ChainParams::colony_default(colony_a_id.clone(), "colony-alpha".to_string());
+        let mut params_a = ChainParams::colony_default(colony_a_id, "colony-alpha".to_string());
         params_a.committee_size = 5;
         params_a.committee_rotation_interval = 10;
         let colony_a_dir = tmp.path().join("colony_a");
@@ -324,8 +296,7 @@ mod multichain_runtime_tests {
 
         // 3. Colony B
         let colony_b_id = ColonyId::from_seed("colony-beta");
-        let mut params_b =
-            ChainParams::colony_default(colony_b_id.clone(), "colony-beta".to_string());
+        let mut params_b = ChainParams::colony_default(colony_b_id, "colony-beta".to_string());
         params_b.committee_size = 3;
         params_b.committee_rotation_interval = 8;
         let colony_b_dir = tmp.path().join("colony_b");

@@ -16,7 +16,6 @@ tracing-subscriber = { workspace = true }
 clap = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
-bincode = { workspace = true }
 hex = { workspace = true }
 libp2p = { workspace = true }
 reqwest = { workspace = true }

@@ -9,7 +9,6 @@ fn main() {
         .src_prefix("../../schemas")
         .output_path(&out_dir)
         .file("../../schemas/types.capnp")
-        .file("../../schemas/proposals.capnp")
         .file("../../schemas/blocks.capnp")
         .file("../../schemas/consensus.capnp")
         .file("../../schemas/network.capnp");

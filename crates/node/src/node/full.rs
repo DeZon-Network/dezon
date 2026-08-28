@@ -5,7 +5,6 @@ use anyhow::Result;
 /// A full node:
 /// - Maintains the complete chain history
 /// - Participates in gossip propagation
-/// - Runs complete RAG validation
 /// - Does NOT stake or participate in committees
 /// - Serves block and transaction data to light nodes
 use dezon_core::crypto::bls::BlsKeyPair;

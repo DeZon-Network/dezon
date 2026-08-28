@@ -2,7 +2,7 @@
 #
 # Multi-stage build for the Dezon workspace.
 # Produces a single slim runtime image containing both binaries:
-#   - dezon-node   (multi-chain node: P2P + HTTP API + RAG)
+#   - dezon-node   (multi-chain node: P2P + HTTP API)
 #   - dezon-wallet (keygen / staking / bridging / Clony launch CLI)
 #
 # Uses cargo-chef to cache compiled dependencies so that source-only
@@ -75,7 +75,7 @@ FROM debian:bookworm-slim AS runtime
 # Runtime native libs:
 #   - librocksdb-dev : RocksDB shared lib (dezon-core uses it via the rocksdb crate)
 #   - libssl3        : TLS for reqwest
-#   - ca-certificates: HTTPS to Qdrant / LLM endpoints
+#   - ca-certificates: HTTPS for REST API calls
 # librocksdb-dev (not just -8.x) is used to guarantee a shared-lib version match
 # with the builder stage.
 RUN apt-get update \
@@ -95,9 +95,6 @@ COPY --from=builder /tmp/dezon-wallet /usr/local/bin/dezon-wallet
 # bootstrap peer), but passes through explicit `dezon-node ...` /
 # `dezon-wallet ...` invocations for one-off commands.
 COPY docker/entrypoint.sh /usr/local/bin/docker-entrypoint.sh
-
-# Knowledge base (used by `dezon-node index-kb` and as a default --kb-dir).
-COPY kb/ /app/kb/
 
 # No CMD: the entrypoint defaults to `dezon-node start` when no command is
 # supplied, while `docker compose run node dezon-wallet ...` still works.

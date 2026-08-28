@@ -3,7 +3,6 @@
 /// This module defines the fundamental data structures:
 /// - Cryptographic primitives (Hash, Address, keys, signatures)
 /// - Block and transaction types
-/// - RAG proposal and proof types
 /// - Consensus and committee types
 /// - Node configuration
 /// - Chain and Colony identifiers (ChainId, ColonyId, ChainParams)
@@ -13,12 +12,11 @@ pub mod chain_id;
 pub mod committee;
 pub mod config;
 pub mod multisig;
-pub mod proposal;
 pub mod public_key;
-pub mod rag_proof;
 pub mod signature;
 pub mod transaction;
 pub mod tx_type;
+pub mod vote;
 
 pub use address::Address;
 pub use block::{Block, BlockHeader};
@@ -26,12 +24,11 @@ pub use chain_id::{ChainId, ChainParams, ColonyId};
 pub use committee::{CommitteeInfo, StakeInfo};
 pub use config::{NodeConfig, NodeType};
 pub use multisig::{MultisigConfig, MultisigPayload, MultisigSig, PublicKeyBytes};
-pub use proposal::RAGProposal;
 pub use public_key::BlsPublicKey;
-pub use rag_proof::{RAGProof, ValidatorVote};
 pub use signature::BlsSignature;
 pub use transaction::Transaction;
 pub use tx_type::TxType;
+pub use vote::ValidatorVote;
 
 /// Hash type re-exported as a type alias for convenience.
 /// Uses a 32-byte fixed array (SHA-256).
@@ -49,13 +46,10 @@ pub const COMMITTEE_SIZE: usize = 5;
 /// Committee rotation interval in blocks.
 pub const COMMITTEE_ROTATION_INTERVAL: u64 = 10;
 
-/// Default RAG similarity threshold for committee agreement.
-pub const DEFAULT_SIMILARITY_THRESHOLD: f32 = 0.85;
-
 /// Default agreement ratio (2/3 supermajority).
 pub const DEFAULT_AGREEMENT_RATIO: f32 = 0.67;
 
-/// Gas price multiplier for RAG transactions (base units per gas unit).
+/// Gas price multiplier for transactions (base units per gas unit).
 pub const BASE_GAS_PRICE: u128 = 1;
 
 /// Maximum gas limit for a single transaction.

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Dezon Blockchain API",
-    "description": "REST API for the Dezon blockchain node. Provides endpoints for chain queries, token transfers, RAG proposals, staking, multisig treasury operations, sub-chain management, and cross-chain bridging.",
+    "description": "REST API for the Dezon blockchain node. Provides endpoints for chain queries, token transfers, staking, multisig treasury operations, sub-chain management, and cross-chain bridging.",
     "license": {
       "name": ""
     },
@@ -595,36 +595,6 @@
         }
       }
     },
-    "/api/proposals": {
-      "post": {
-        "tags": [
-          "proposals"
-        ],
-        "operationId": "handle_submit_proposal",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ProposalRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProposalResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/stake": {
       "post": {
         "tags": [
@@ -1159,42 +1129,6 @@
           }
         }
       },
-      "ProposalRequest": {
-        "type": "object",
-        "required": [
-          "query"
-        ],
-        "properties": {
-          "address": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "query": {
-            "type": "string"
-          }
-        }
-      },
-      "ProposalResponse": {
-        "type": "object",
-        "required": [
-          "accepted",
-          "proposal_id",
-          "message"
-        ],
-        "properties": {
-          "accepted": {
-            "type": "boolean"
-          },
-          "message": {
-            "type": "string"
-          },
-          "proposal_id": {
-            "type": "string"
-          }
-        }
-      },
       "StakeInfoResponse": {
         "type": "object",
         "required": [
@@ -1377,10 +1311,6 @@
     {
       "name": "nonce",
       "description": "Account nonce queries"
-    },
-    {
-      "name": "proposals",
-      "description": "RAG proposal submission"
     },
     {
       "name": "staking",

@@ -138,8 +138,10 @@ mod tests {
 
     #[test]
     fn test_compute_tx_root() {
-        let tx1 = Transaction::new(b"proposal1".to_vec(), Address::new([1; 20]), 0, 100);
-        let tx2 = Transaction::new(b"proposal2".to_vec(), Address::new([2; 20]), 1, 100);
+        let tx1 =
+            Transaction::new_transfer(100, Address::new([2; 20]), Address::new([1; 20]), 0, 100);
+        let tx2 =
+            Transaction::new_transfer(100, Address::new([3; 20]), Address::new([2; 20]), 1, 100);
 
         let root1 = compute_tx_root(&[tx1.clone(), tx2.clone()]);
         let root2 = compute_tx_root(&[tx1.clone(), tx2.clone()]);

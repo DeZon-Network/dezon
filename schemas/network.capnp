@@ -12,14 +12,11 @@ struct GossipMessage {
         # A new block has been produced and should be propagated.
         block @0 :BlockMessage;
 
-        # A new RAG proposal has been submitted.
-        proposal @1 :ProposalMessage;
-
-        # A transaction (without full RAG proof yet).
-        transaction @2 :TransactionMessage;
+        # A transaction propagated before block inclusion.
+        transaction @1 :TransactionMessage;
 
         # Committee-related message.
-        committee @3 :CommitteeGossip;
+        committee @2 :CommitteeGossip;
     }
 }
 
@@ -32,18 +29,6 @@ struct BlockMessage {
     blockHash @1 :Hash;
 
     # Sender's address for anti-spam.
-    sender @2 :Address;
-}
-
-# Gossip message wrapper for a RAG proposal.
-struct ProposalMessage {
-    # Serialized RAG proposal bytes (Cap'n Proto encoded).
-    proposalData @0 :Data;
-
-    # Proposal hash for deduplication.
-    proposalHash @1 :Hash;
-
-    # Sender's address.
     sender @2 :Address;
 }
 
@@ -83,9 +68,6 @@ struct DirectRequest {
 
         # Request a peer's status (height, peer count, etc.).
         statusRequest @3 :StatusRequest;
-
-        # Submit a RAG proposal directly to a validator.
-        submitProposal @4 :SubmitProposalRequest;
     }
 }
 
@@ -97,7 +79,6 @@ struct DirectResponse {
         transactionResponse @1 :TransactionResponse;
         committeeResponse @2 :CommitteeStateResponse;
         statusResponse @3 :StatusResponse;
-        submitProposalResponse @4 :SubmitProposalResponse;
     }
 }
 
@@ -136,16 +117,4 @@ struct StatusResponse {
     chainHeight @2 :UInt64;
     peerCount @3 :UInt32;
     committeeActive @4 :Bool;
-}
-
-# Proposal submission request/response.
-struct SubmitProposalRequest {
-    proposalData @0 :Data;
-    sender @1 :Address;
-    signature @2 :Data;
-}
-struct SubmitProposalResponse {
-    accepted @0 :Bool;
-    proposalHash @1 :Hash;
-    message @2 :Text;
 }

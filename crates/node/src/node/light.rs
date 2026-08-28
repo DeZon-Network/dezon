@@ -3,7 +3,7 @@ use anyhow::Result;
 /// Light node implementation.
 ///
 /// A light node:
-/// - Can propose RAG tasks via the network
+/// - Submits transactions via the network
 /// - Stores only the last 100 blocks
 /// - Runs minimal P2P (gossipsub + request-response)
 /// - Does NOT stake or participate in committees

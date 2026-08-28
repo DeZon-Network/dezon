@@ -4,7 +4,7 @@
 /// for efficiency. Cap'n Proto encoding is used for the payload where applicable.
 use crate::behavior::{DezonBehaviour, DirectRequestMessage, DirectResponseMessage};
 use anyhow::Result;
-use dezon_core::types::{Block, CommitteeInfo, RAGProposal};
+use dezon_core::types::{Block, CommitteeInfo};
 use libp2p::gossipsub::TopicHash;
 use serde::{Deserialize, Serialize};
 use tracing::{debug, warn};
@@ -14,8 +14,6 @@ use tracing::{debug, warn};
 pub enum GossipPayload {
     /// A new block has been produced.
     Block(Vec<u8>),
-    /// A new RAG proposal has been submitted.
-    Proposal(Vec<u8>),
     /// Committee-related message.
     Committee(Vec<u8>),
 }
@@ -26,10 +24,6 @@ pub fn handle_gossip_message(topic: &TopicHash, data: &[u8]) -> Result<Option<Go
         t if t.contains("dezon-blocks") => {
             debug!("Received block gossip message");
             Ok(Some(GossipPayload::Block(data.to_vec())))
-        }
-        t if t.contains("dezon-proposals") => {
-            debug!("Received proposal gossip message");
-            Ok(Some(GossipPayload::Proposal(data.to_vec())))
         }
         t if t.contains("dezon-committee") => {
             debug!("Received committee gossip message");
@@ -49,13 +43,6 @@ pub fn publish_block(behaviour: &mut DezonBehaviour, block: &Block) -> Result<()
     Ok(())
 }
 
-/// Serialize and publish a proposal on the gossipsub network.
-pub fn publish_proposal(behaviour: &mut DezonBehaviour, proposal: &RAGProposal) -> Result<()> {
-    let data = proposal.to_bincode()?;
-    behaviour.publish(crate::behavior::PROPOSAL_TOPIC, data)?;
-    Ok(())
-}
-
 /// Serialize and publish committee info on the gossipsub network.
 pub fn publish_committee(behaviour: &mut DezonBehaviour, committee: &CommitteeInfo) -> Result<()> {
     let data = committee.to_bytes();
@@ -65,11 +52,6 @@ pub fn publish_committee(behaviour: &mut DezonBehaviour, committee: &CommitteeIn
 
 /// Deserialize a block from gossip bytes.
 pub fn deserialize_block(data: &[u8]) -> Result<Block> {
-    Ok(bincode::deserialize(data)?)
-}
-
-/// Deserialize a proposal from gossip bytes.
-pub fn deserialize_proposal(data: &[u8]) -> Result<RAGProposal> {
     Ok(bincode::deserialize(data)?)
 }
 

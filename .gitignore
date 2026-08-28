@@ -8,3 +8,6 @@ tmp
 .env
 data/
 
+.codegraph
+
+docs/prompts

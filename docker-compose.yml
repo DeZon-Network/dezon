@@ -1,10 +1,10 @@
-# Dezon single-node runtime + Qdrant.
+# Dezon single-node runtime.
 #
 # The image is built once (see Dockerfile). One parameterized `node` service
 # runs a single dezon-node; its role (validator / full / light) and ports are
 # chosen via the environment, so the same compose file boots any node role.
 #
-#   1. cp .env.example .env      (edit DEZON_EMBED_URL / DEZON_GEN_URL)
+#   1. cp .env.example .env
 #   2. docker compose up --build        # boots a validator by default
 #
 # Boot a different role without editing this file — override the env:
@@ -15,29 +15,8 @@
 #   DEZON_NODE_TYPE=light DEZON_P2P_PORT=7002 DEZON_API_PORT=8002 \
 #     DEZON_BOOTSTRAP=/dns4/host.docker.internal/tcp/7000 \
 #     docker compose up node
-#
-# The LLM backend is NOT included — point DEZON_EMBED_URL / DEZON_GEN_URL at
-# your own Ollama / vLLM / OpenAI-compatible endpoint (see .env.example).
 
 services:
-  # -------------------------------------------------------------------
-  # Vector database (Edge mode)
-  # -------------------------------------------------------------------
-  qdrant:
-    image: qdrant/qdrant:latest
-    container_name: dezon-qdrant
-    ports:
-      - "${DEZON_QDRANT_PORT:-6333}:6333"
-    volumes:
-      - qdrant-data:/qdrant/storage
-    healthcheck:
-      test: ["CMD-SHELL", "bash -c ':> /dev/tcp/127.0.0.1/6333' || exit 1"]
-      interval: 5s
-      timeout: 3s
-      retries: 10
-      start_period: 5s
-    restart: unless-stopped
-
   # -------------------------------------------------------------------
   # Dezon node (role chosen via environment, defaults to validator).
   # The entrypoint assembles `dezon-node start` from DEZON_* vars.
@@ -48,9 +27,6 @@ services:
       context: .
       dockerfile: Dockerfile
     container_name: dezon-node
-    depends_on:
-      qdrant:
-        condition: service_healthy
     env_file:
       # All DEZON_* vars live here; if .env is absent, compose falls back
       # to the inline defaults below.
@@ -62,22 +38,15 @@ services:
       DEZON_P2P_PORT: ${DEZON_P2P_PORT:-7000}
       DEZON_API_PORT: ${DEZON_API_PORT:-8000}
       DEZON_BOOTSTRAP: ${DEZON_BOOTSTRAP:-}
-      DEZON_QDRANT_URL: http://qdrant:6333
-      DEZON_KB_DIR: /app/kb
       DEZON_DATA_DIR: /data
       DEZON_KEY_FILE: /data/node_key.json
-      # LLM endpoints (from .env).
-      DEZON_EMBED_URL: ${DEZON_EMBED_URL:-}
-      DEZON_GEN_URL: ${DEZON_GEN_URL:-}
       RUST_LOG: ${RUST_LOG:-info}
     ports:
       - "${DEZON_P2P_PORT:-7000}:${DEZON_P2P_PORT:-7000}"
       - "${DEZON_API_PORT:-8000}:${DEZON_API_PORT:-8000}"
     volumes:
       - node-data:/data
-      - ./kb:/app/kb:ro          # share host KB for easy re-indexing
     restart: unless-stopped
 
 volumes:
-  qdrant-data:
   node-data:

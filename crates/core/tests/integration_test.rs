@@ -4,9 +4,7 @@
 /// - BLS key generation and signing
 /// - Blockchain creation and block addition
 /// - Committee formation and vote collection
-/// - RAG proof validation
 /// - Merkle tree construction and verification
-
 #[cfg(test)]
 mod chain_integration_tests {
     use dezon_core::chain::blockchain::Blockchain;
@@ -36,7 +34,7 @@ mod chain_integration_tests {
 
         // Create a transaction with a valid-length signature.
         // (Signature verification is tested separately in crypto tests.)
-        let mut tx = Transaction::new(b"proposal data".to_vec(), proposer.clone(), 0, 100);
+        let mut tx = Transaction::new_transfer(100, Address::new([9u8; 20]), proposer, 0, 100);
         tx.signature = vec![0u8; 48]; // Valid-length BLS signature placeholder
 
         let parent_hash = bc.latest_block().unwrap().hash;
@@ -103,8 +101,8 @@ mod chain_integration_tests {
         // Create a transfer transaction: 1,000 tokens from sender to recipient
         let mut tx = Transaction::new_transfer(
             1_000 * 1_000_000_000_000_000_000u128, // 1,000 tokens
-            recipient.clone(),
-            sender.clone(),
+            recipient,
+            sender,
             0,
             1, // gas_price = 1
         );
@@ -112,7 +110,7 @@ mod chain_integration_tests {
 
         // Wrap in a block
         let parent_hash = bc.latest_block().unwrap().hash;
-        let header = BlockHeader::new(parent_hash, 1, faucet.clone());
+        let header = BlockHeader::new(parent_hash, 1, faucet);
         let block = Block::new(header, vec![tx]);
 
         bc.add_block(&block).unwrap();
@@ -123,7 +121,7 @@ mod chain_integration_tests {
 
         // Sender should have lost: 1,000 tokens (transfer) + gas (1 * 1000 = 1000)
         // Block reward goes to the block proposer (faucet), NOT the transaction sender.
-        let gas_cost: u128 = 1 * 1000;
+        let gas_cost: u128 = 1000;
         let transfer_amount: u128 = 1_000 * 1_000_000_000_000_000_000u128;
 
         assert_eq!(sender_after, sender_before - transfer_amount - gas_cost);
@@ -169,92 +167,6 @@ mod chain_integration_tests {
         assert!(result.is_err());
         let err_msg = result.unwrap_err().to_string();
         assert!(err_msg.contains("Insufficient balance"));
-    }
-}
-
-#[cfg(test)]
-mod consensus_integration_tests {
-    use dezon_core::consensus::committee::CommitteeManager;
-
-    use dezon_core::consensus::validator::{self};
-
-    use dezon_core::crypto::merkle::MerkleTree;
-    use dezon_core::types::*;
-
-    #[test]
-    fn test_end_to_end_consensus_flow() {
-        // Setup: 10 validators
-        let validators: Vec<(Address, u128)> = (0..10)
-            .map(|i| {
-                let mut addr = [0u8; 20];
-                addr[0] = i as u8;
-                (Address::new(addr), 100 * (i as u128 + 1))
-            })
-            .collect();
-
-        let seed = b"integration_test_seed_epoch_1";
-
-        // Form committee
-        let mut cm = CommitteeManager::new(5, 10);
-        let committee = cm.form_committee(seed, &validators, 0);
-        assert_eq!(committee.size(), 5);
-
-        // Create a proposal
-        let pubkey = BlsPublicKey::new(vec![1u8; 48]).unwrap();
-        let proposal = RAGProposal::new(
-            "What is the maximum voltage?".to_string(),
-            vec![b"240V".to_vec()],
-            "The maximum voltage is 240V.".to_string(),
-            vec![0.9, 0.1, 0.2],
-            vec![0.8, 0.3, 0.1],
-            MerkleTree::from_chunks(&[b"240V".to_vec()]).root(),
-            pubkey,
-            0,
-        );
-
-        let proposal_hash = proposal.compute_hash();
-
-        // Each committee member validates and votes
-        let mut votes = Vec::new();
-        for member in &committee.members {
-            // Simulate validator's own RAG execution (similar embeddings)
-            let validator_query = vec![0.91, 0.12, 0.18];
-            let validator_output = vec![0.79, 0.28, 0.12];
-
-            let result = validator::validate_rag_proposal(
-                &proposal,
-                &validator_query,
-                &validator_output,
-                MerkleTree::from_chunks(&[b"240V".to_vec()]).root(),
-                0.85,
-            );
-
-            let vote = ValidatorVote::new(
-                member.clone(),
-                result.approved,
-                result.query_similarity,
-                result.output_similarity,
-                result.chunk_merkle_root,
-            );
-            votes.push(vote);
-        }
-
-        // Submit votes to committee manager
-        for vote in votes {
-            cm.submit_vote(proposal_hash, vote).unwrap();
-        }
-
-        // Try to finalize proof
-        let aggregate_sig = vec![0u8; 48]; // Placeholder
-        let proof = cm.try_finalize_proof(&proposal_hash, aggregate_sig);
-        assert!(
-            proof.is_some(),
-            "RAG proof should be finalized with >2/3 agreement"
-        );
-
-        let proof = proof.unwrap();
-        assert!(proof.is_valid());
-        assert!(proof.approval_count() >= 4); // >2/3 of 5 = at least 4
     }
 }
 
@@ -307,9 +219,9 @@ mod crypto_integration_tests {
         let root = tree.root();
 
         // Verify all chunks have valid proofs
-        for i in 0..chunks.len() {
+        for (i, chunk) in chunks.iter().enumerate() {
             let proof = tree.proof(i);
-            let leaf = dezon_core::crypto::merkle::hash_leaf(&chunks[i]);
+            let leaf = dezon_core::crypto::merkle::hash_leaf(chunk);
             assert!(
                 MerkleTree::verify_proof_at_index(leaf, &proof, root, i),
                 "Merkle proof failed for chunk {}",
@@ -371,7 +283,7 @@ mod multisig_integration_tests {
 
         // Build the payload
         let payload = MultisigPayload {
-            inner_recipient: recipient.clone(),
+            inner_recipient: recipient,
             inner_amount: transfer_amount,
             inner_nonce: nonce,
             signatures: vec![],
@@ -390,14 +302,14 @@ mod multisig_integration_tests {
         }
 
         let payload = MultisigPayload {
-            inner_recipient: recipient.clone(),
+            inner_recipient: recipient,
             inner_amount: transfer_amount,
             inner_nonce: nonce,
             signatures: sigs,
         };
 
         // Build the multisig transaction
-        let tx = Transaction::new_multisig_transfer(payload, treasury_addr.clone(), 0, 1);
+        let tx = Transaction::new_multisig_transfer(payload, treasury_addr, 0, 1);
 
         // Wrap in a block and apply — use a separate proposer to avoid block reward
         // being minted to the treasury address (which would complicate balance checks)
@@ -413,7 +325,7 @@ mod multisig_integration_tests {
         let recipient_after = bc.state().get_balance(&recipient).unwrap();
 
         // Treasury should have lost: transfer_amount + gas (1 * 1000)
-        let gas_cost: u128 = 1 * 1000;
+        let gas_cost: u128 = 1000;
         assert_eq!(treasury_after, treasury_before - transfer_amount - gas_cost);
         assert_eq!(recipient_after, recipient_before + transfer_amount);
 
@@ -466,10 +378,10 @@ mod multisig_integration_tests {
             signatures: sigs,
         };
 
-        let tx = Transaction::new_multisig_transfer(payload, treasury_addr.clone(), 0, 1);
+        let tx = Transaction::new_multisig_transfer(payload, treasury_addr, 0, 1);
 
         let parent_hash = bc.latest_block().unwrap().hash;
-        let header = BlockHeader::new(parent_hash, 1, treasury_addr.clone());
+        let header = BlockHeader::new(parent_hash, 1, treasury_addr);
         let block = Block::new(header, vec![tx]);
 
         let result = bc.add_block(&block);
@@ -519,10 +431,10 @@ mod multisig_integration_tests {
             signatures: sigs,
         };
 
-        let tx = Transaction::new_multisig_transfer(payload, treasury_addr.clone(), 0, 1);
+        let tx = Transaction::new_multisig_transfer(payload, treasury_addr, 0, 1);
 
         let parent_hash = bc.latest_block().unwrap().hash;
-        let header = BlockHeader::new(parent_hash, 1, treasury_addr.clone());
+        let header = BlockHeader::new(parent_hash, 1, treasury_addr);
         let block = Block::new(header, vec![tx]);
 
         let result = bc.add_block(&block);
@@ -549,7 +461,7 @@ mod multisig_integration_tests {
         let nonce = config.nonce;
 
         let payload = MultisigPayload {
-            inner_recipient: recipient.clone(),
+            inner_recipient: recipient,
             inner_amount: transfer_amount,
             inner_nonce: nonce,
             signatures: vec![],
@@ -568,13 +480,13 @@ mod multisig_integration_tests {
         }
 
         let payload = MultisigPayload {
-            inner_recipient: recipient.clone(),
+            inner_recipient: recipient,
             inner_amount: transfer_amount,
             inner_nonce: nonce,
             signatures: sigs.clone(),
         };
 
-        let tx = Transaction::new_multisig_transfer(payload, treasury_addr.clone(), 0, 1);
+        let tx = Transaction::new_multisig_transfer(payload, treasury_addr, 0, 1);
         let block_proposer = Address::new([88u8; 20]);
         let parent_hash = bc.latest_block().unwrap().hash;
         let mut header = BlockHeader::new(parent_hash, 1, block_proposer);
@@ -590,7 +502,7 @@ mod multisig_integration_tests {
             signatures: sigs,
         };
 
-        let tx2 = Transaction::new_multisig_transfer(payload2, treasury_addr.clone(), 0, 1);
+        let tx2 = Transaction::new_multisig_transfer(payload2, treasury_addr, 0, 1);
         let parent_hash2 = bc.latest_block().unwrap().hash;
         let mut header2 = BlockHeader::new(parent_hash2, 2, Address::new([89u8; 20]));
         header2.timestamp = bc.latest_block().unwrap().header.timestamp + 2;

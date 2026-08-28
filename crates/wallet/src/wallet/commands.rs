@@ -81,35 +81,6 @@ pub enum WalletCommands {
         node: String,
     },
 
-    /// Sign a proposal file with the wallet key.
-    Sign {
-        /// Proposal JSON file to sign.
-        #[arg(long)]
-        proposal_file: PathBuf,
-
-        /// Key file for signing.
-        #[arg(long, default_value = "key.json")]
-        key_file: PathBuf,
-
-        /// Output file (defaults to proposal file with .signed suffix).
-        #[arg(long)]
-        output: Option<PathBuf>,
-    },
-
-    /// Submit a RAG task/query to a running node.
-    SubmitRag {
-        /// The query to submit.
-        query: String,
-
-        /// Key file for signing.
-        #[arg(long, default_value = "key.json")]
-        key_file: PathBuf,
-
-        /// Node API address.
-        #[arg(long, default_value = "http://localhost:8000")]
-        node: String,
-    },
-
     /// Create a new Colony (sovereign sub-chain).
     ColonyCreate {
         /// Colony name.
@@ -461,16 +432,6 @@ pub async fn execute_command(cli: WalletCli) -> Result<()> {
             key_file,
             node,
         } => cmd_transfer(amount, to, key_file, node).await,
-        WalletCommands::Sign {
-            proposal_file,
-            key_file,
-            output,
-        } => cmd_sign(proposal_file, key_file, output),
-        WalletCommands::SubmitRag {
-            query,
-            key_file,
-            node,
-        } => cmd_submit_rag(query, key_file, node).await,
         WalletCommands::ColonyCreate {
             name,
             escrow,
@@ -654,61 +615,6 @@ async fn cmd_balance(address: Option<String>, key_file: PathBuf, node: String) -
     println!(
         "Balance for {}: {}",
         addr,
-        serde_json::to_string_pretty(&result)?
-    );
-    Ok(())
-}
-
-/// Sign a proposal file.
-fn cmd_sign(proposal_file: PathBuf, key_file: PathBuf, output: Option<PathBuf>) -> Result<()> {
-    let keypair = load_keypair(&key_file)?;
-
-    let proposal_data = std::fs::read(&proposal_file).context("Failed to read proposal file")?;
-
-    let signature = keypair.sign(&proposal_data)?;
-
-    let output_path = output.unwrap_or_else(|| {
-        let mut p = proposal_file.clone();
-        p.set_extension("signed");
-        p
-    });
-
-    let signed = serde_json::json!({
-        "proposal_data_hex": hex::encode(&proposal_data),
-        "signature_hex": hex::encode(&signature),
-        "public_key_hex": hex::encode(keypair.public_key_bytes()),
-        "address": keypair.address().to_hex(),
-    });
-
-    std::fs::write(&output_path, serde_json::to_string_pretty(&signed)?)?;
-    let sig_hex = hex::encode(&signature);
-    let sig_prefix = &sig_hex[..16.min(sig_hex.len())];
-    println!("Signed proposal saved to: {}", output_path.display());
-    println!("  Signature: 0x{}...", sig_prefix);
-    Ok(())
-}
-
-/// Submit a RAG query.
-async fn cmd_submit_rag(query: String, key_file: PathBuf, node: String) -> Result<()> {
-    let keypair = load_keypair(&key_file)?;
-
-    let body = serde_json::json!({
-        "query": query,
-        "address": keypair.address().to_hex(),
-    });
-
-    let client = http_client();
-    let response = client
-        .post(format!("{}/api/proposals", node))
-        .json(&body)
-        .send()
-        .await?;
-
-    let status = response.status();
-    let result = parse_json_response(status, response).await?;
-    println!(
-        "Proposal submission ({}): {}",
-        status,
         serde_json::to_string_pretty(&result)?
     );
     Ok(())

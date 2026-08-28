@@ -118,15 +118,15 @@ mod tests {
         let addr1 = Address::new([1u8; 20]);
         let addr2 = Address::new([2u8; 20]);
 
-        pos.add_validator(StakeInfo::new(addr1.clone(), 1000, 0, 100));
-        pos.add_validator(StakeInfo::new(addr2.clone(), 2000, 0, 100));
+        pos.add_validator(StakeInfo::new(addr1, 1000, 0, 100));
+        pos.add_validator(StakeInfo::new(addr2, 2000, 0, 100));
 
         assert_eq!(pos.validator_count(), 2);
         assert_eq!(pos.total_stake(), 3000);
 
         let proposer = pos.select_proposer(b"test seed");
         assert!(proposer.is_some());
-        assert!(proposer.as_ref().map_or(false, |a| pos.is_validator(a)));
+        assert!(proposer.as_ref().is_some_and(|a| pos.is_validator(a)));
     }
 
     #[test]
@@ -134,7 +134,7 @@ mod tests {
         let mut pos = PosManager::new();
         let addr = Address::new([1u8; 20]);
 
-        pos.add_validator(StakeInfo::new(addr.clone(), 1000, 0, 100));
+        pos.add_validator(StakeInfo::new(addr, 1000, 0, 100));
         assert_eq!(pos.total_stake(), 1000);
 
         let penalty = pos.slash(&addr, 0.5);

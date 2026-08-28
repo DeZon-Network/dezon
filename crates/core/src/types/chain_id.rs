@@ -178,9 +178,6 @@ pub struct ChainParams {
     /// Minimum stake required to be a validator (base units).
     pub min_stake: u128,
 
-    /// Cosine similarity threshold for RAG validation.
-    pub similarity_threshold: f32,
-
     /// Agreement ratio for supermajority (e.g., 0.67 for 2/3).
     pub agreement_ratio: f32,
 
@@ -202,7 +199,6 @@ impl ChainParams {
             block_timeout_secs: crate::types::BLOCK_TIMEOUT_SECS,
             block_reward: 10_000_000_000_000_000_000u128, // 10 tokens with 18 decimals
             min_stake: 1_000_000_000_000_000_000u128,     // 1 token with 18 decimals
-            similarity_threshold: crate::types::DEFAULT_SIMILARITY_THRESHOLD,
             agreement_ratio: crate::types::DEFAULT_AGREEMENT_RATIO,
             max_gas_limit: crate::types::MAX_GAS_LIMIT,
             base_gas_price: crate::types::BASE_GAS_PRICE,
@@ -221,7 +217,6 @@ impl ChainParams {
             block_timeout_secs: 5,
             block_reward: 1_000_000_000_000_000_000u128, // 1 token with 18 decimals
             min_stake: 100_000_000_000_000_000u128,      // 0.1 token with 18 decimals
-            similarity_threshold: crate::types::DEFAULT_SIMILARITY_THRESHOLD,
             agreement_ratio: crate::types::DEFAULT_AGREEMENT_RATIO,
             max_gas_limit: crate::types::MAX_GAS_LIMIT,
             base_gas_price: crate::types::BASE_GAS_PRICE,

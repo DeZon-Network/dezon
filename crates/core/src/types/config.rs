@@ -5,9 +5,9 @@ use std::path::PathBuf;
 /// The type of node to run.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub enum NodeType {
-    /// Light node: minimal RAG, last 100 blocks only, no staking.
+    /// Light node: minimal, last 100 blocks only, no staking.
     Light,
-    /// Full node: complete chain, full RAG validation, no committee.
+    /// Full node: complete chain, full validation, no committee.
     Full,
     /// Validator node: full + staking + committee participation.
     Validator,
@@ -48,35 +48,14 @@ pub struct NodeConfig {
     /// Port to listen on for P2P connections.
     pub port: u16,
 
-    /// Port for the local HTTP API (proposal submission, status).
+    /// Port for the local HTTP API.
     pub api_port: u16,
 
     /// Bootstrap peer multiaddresses.
     pub peers: Vec<String>,
 
-    /// HTTP endpoint URL for embedding API (e.g., Ollama /api/embed).
-    pub embedding_endpoint: String,
-
-    /// HTTP endpoint URL for text generation API (e.g., Ollama /api/generate).
-    pub generation_endpoint: String,
-
-    /// Qdrant server URL.
-    pub qdrant_url: String,
-
-    /// Qdrant collection name for the knowledge base.
-    pub qdrant_collection: String,
-
     /// Path to the RocksDB data directory.
     pub data_dir: PathBuf,
-
-    /// Path to the knowledge base documents directory.
-    pub kb_dir: PathBuf,
-
-    /// Default embedding dimensions (used for validation).
-    pub embedding_dims: usize,
-
-    /// Cosine similarity threshold for RAG validation.
-    pub similarity_threshold: f32,
 
     /// Committee size (number of validators per committee).
     pub committee_size: usize,
@@ -98,14 +77,7 @@ impl Default for NodeConfig {
             port: 7000,
             api_port: 8000,
             peers: Vec::new(),
-            embedding_endpoint: "http://localhost:11434/api/embed".to_string(),
-            generation_endpoint: "http://localhost:11434/api/generate".to_string(),
-            qdrant_url: "http://localhost:6333".to_string(),
-            qdrant_collection: "dezon_kb".to_string(),
             data_dir: PathBuf::from("./data"),
-            kb_dir: PathBuf::from("./kb"),
-            embedding_dims: 384,
-            similarity_threshold: crate::types::DEFAULT_SIMILARITY_THRESHOLD,
             committee_size: crate::types::COMMITTEE_SIZE,
             committee_rotation_interval: crate::types::COMMITTEE_ROTATION_INTERVAL,
             block_timeout_secs: crate::types::BLOCK_TIMEOUT_SECS,
@@ -180,9 +152,6 @@ impl NodeConfig {
     /// Ensure all required directories exist.
     pub fn ensure_dirs(&self) -> anyhow::Result<()> {
         std::fs::create_dir_all(&self.data_dir)?;
-        if self.kb_dir.exists() {
-            std::fs::create_dir_all(&self.kb_dir)?;
-        }
         Ok(())
     }
 }

@@ -11,9 +11,9 @@ use dezon_core::chain::blockchain::Blockchain;
 use dezon_core::consensus::committee::CommitteeManager;
 use dezon_core::consensus::pos::PosManager;
 use dezon_core::crypto::bls::BlsKeyPair;
-use dezon_core::types::{NodeConfig, NodeType, RAGProposal};
+use dezon_core::types::{NodeConfig, NodeType};
 use dezon_p2p::behavior::{DezonBehaviour, DirectRequestMessage, DirectResponseMessage};
-use dezon_p2p::gossip::{publish_proposal, GossipPayload};
+use dezon_p2p::gossip::GossipPayload;
 use dezon_p2p::network_event::{process_swarm_event, NetworkEvent};
 use futures::StreamExt;
 use libp2p::{Multiaddr, PeerId, Swarm};
@@ -25,11 +25,6 @@ use tracing::{debug, info, warn};
 #[derive(Debug)]
 #[allow(clippy::large_enum_variant)]
 pub enum NodeCommand {
-    /// Submit a RAG proposal to the network.
-    SubmitProposal {
-        proposal: RAGProposal,
-        respond_to: mpsc::Sender<Result<()>>,
-    },
     /// Get the current chain status.
     GetStatus {
         respond_to: mpsc::Sender<NodeStatus>,
@@ -168,10 +163,6 @@ pub async fn run_node(
             // Handle CLI commands
             cmd = command_rx.recv() => {
                 match cmd {
-                    Some(NodeCommand::SubmitProposal { proposal, respond_to }) => {
-                        let result = handle_submit_proposal(&shared_state, &mut swarm, proposal).await;
-                        drop(respond_to.send(result));
-                    }
                     Some(NodeCommand::GetStatus { respond_to }) => {
                         let bc = shared_state.blockchain.read().await;
                         let status = NodeStatus {
@@ -261,20 +252,6 @@ async fn handle_gossip(
             }
             Err(e) => warn!("Failed to deserialize block: {}", e),
         },
-        GossipPayload::Proposal(data) => {
-            match dezon_p2p::gossip::deserialize_proposal(&data) {
-                Ok(proposal) => {
-                    debug!(
-                        "Proposal received: query={}",
-                        &proposal.query[..50.min(proposal.query.len())]
-                    );
-                    if state.config.is_validator() {
-                        // TODO: Spawn RAG validation task
-                    }
-                }
-                Err(e) => warn!("Failed to deserialize proposal: {}", e),
-            }
-        }
         GossipPayload::Committee(data) => match dezon_p2p::gossip::deserialize_committee(&data) {
             Ok(committee) => {
                 info!(
@@ -314,20 +291,6 @@ fn handle_direct_request(
 
     // `send_response` lives on the behaviour, accessed via `swarm.behaviour_mut()`.
     let _ = swarm.behaviour_mut().send_response(channel, response);
-}
-
-/// Handle a proposal submission from CLI.
-async fn handle_submit_proposal(
-    _state: &Arc<SharedState>,
-    swarm: &mut Swarm<DezonBehaviour>,
-    proposal: RAGProposal,
-) -> Result<()> {
-    info!(
-        "Submitting proposal: {}",
-        &proposal.query[..50.min(proposal.query.len())]
-    );
-    publish_proposal(swarm.behaviour_mut(), &proposal)?;
-    Ok(())
 }
 
 /// Handle block timeout (consensus tick).

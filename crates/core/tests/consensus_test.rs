@@ -6,7 +6,6 @@
 /// - VRF-based selection
 /// - Vote collection and finalization
 /// - Slashing mechanics
-
 #[cfg(test)]
 mod pos_tests {
     use dezon_core::consensus::pos::PosManager;
@@ -74,8 +73,8 @@ mod committee_tests {
     }
 
     #[test]
-    fn test_vote_finalization_exact_threshold() {
-        // With 3 members, ceil(3 * 0.67) = 2 votes needed
+    fn test_vote_quorum_requires_all_three_for_small_committee() {
+        // With 3 members, ceil(3 * 0.67) = 3 approving votes needed
         let mut cm = CommitteeManager::new(3, 10);
         let validators = vec![
             (Address::new([1u8; 20]), 1000),
@@ -84,24 +83,30 @@ mod committee_tests {
         ];
         cm.form_committee(b"seed", &validators, 0);
 
-        let proposal_hash = [42u8; 32];
+        let subject_hash = [42u8; 32];
         let members = cm.current_committee().unwrap().members.clone();
 
-        // 2 approve, 1 reject
-        for i in 0..2 {
-            let vote = ValidatorVote::new(members[i].clone(), true, 0.9, 0.88, [i as u8; 32]);
-            cm.submit_vote(proposal_hash, vote).unwrap();
+        // 2 approve, 1 reject -> below quorum
+        for (i, &member) in members.iter().take(2).enumerate() {
+            let vote = ValidatorVote::new(member, true, vec![i as u8; 48]);
+            cm.submit_vote(subject_hash, vote).unwrap();
         }
+        let reject_vote = ValidatorVote::new(members[2], false, vec![2u8; 48]);
+        cm.submit_vote(subject_hash, reject_vote).unwrap();
+        assert!(!cm.has_enough_votes(&subject_hash));
+        assert_eq!(cm.approval_count(&subject_hash), 2);
 
-        let reject_vote = ValidatorVote::new(members[2].clone(), false, 0.7, 0.72, [2u8; 32]);
-        cm.submit_vote(proposal_hash, reject_vote).unwrap();
-
-        let proof = cm.try_finalize_proof(&proposal_hash, vec![0u8; 48]);
-        assert!(proof.is_some());
+        // Retrying with all 3 approving reaches the quorum
+        cm.clear_votes(&subject_hash);
+        for (i, member) in members.iter().enumerate() {
+            let vote = ValidatorVote::new(*member, true, vec![i as u8; 48]);
+            cm.submit_vote(subject_hash, vote).unwrap();
+        }
+        assert!(cm.has_enough_votes(&subject_hash));
     }
 
     #[test]
-    fn test_vote_finalization_exact_2_of_3_fails_when_1_approves() {
+    fn test_vote_fails_when_1_of_3_approves() {
         let mut cm = CommitteeManager::new(3, 10);
         let validators = vec![
             (Address::new([1u8; 20]), 1000),
@@ -110,20 +115,23 @@ mod committee_tests {
         ];
         cm.form_committee(b"seed", &validators, 0);
 
-        let proposal_hash = [42u8; 32];
+        let subject_hash = [42u8; 32];
         let members = cm.current_committee().unwrap().members.clone();
 
         // Only 1 approves
-        let vote = ValidatorVote::new(members[0].clone(), true, 0.9, 0.88, [0u8; 32]);
-        cm.submit_vote(proposal_hash, vote).unwrap();
+        let vote = ValidatorVote::new(members[0], true, vec![0u8; 48]);
+        cm.submit_vote(subject_hash, vote).unwrap();
 
-        let reject1 = ValidatorVote::new(members[1].clone(), false, 0.7, 0.72, [1u8; 32]);
-        cm.submit_vote(proposal_hash, reject1).unwrap();
+        let reject1 = ValidatorVote::new(members[1], false, vec![1u8; 48]);
+        cm.submit_vote(subject_hash, reject1).unwrap();
 
-        let reject2 = ValidatorVote::new(members[2].clone(), false, 0.7, 0.72, [2u8; 32]);
-        cm.submit_vote(proposal_hash, reject2).unwrap();
+        let reject2 = ValidatorVote::new(members[2], false, vec![2u8; 48]);
+        cm.submit_vote(subject_hash, reject2).unwrap();
 
-        let proof = cm.try_finalize_proof(&proposal_hash, vec![0u8; 48]);
-        assert!(proof.is_none(), "1/3 is not supermajority");
+        assert!(
+            !cm.has_enough_votes(&subject_hash),
+            "1/3 is not supermajority"
+        );
+        assert_eq!(cm.approval_count(&subject_hash), 1);
     }
 }

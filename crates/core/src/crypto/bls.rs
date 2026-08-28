@@ -14,7 +14,7 @@
 //! # Security note
 //!
 //! Aggregation here assumes all signers sign the *same* message (which is how
-//! Dezon uses it: committee members each sign the same block/proposal hash).
+//! Dezon uses it: committee members each sign the same block hash).
 //! For aggregation across distinct messages, use [`verify_aggregate_signatures_multi`],
 //! which falls back to per-signature verification (correct but not batched).
 

@@ -1,14 +1,14 @@
 /// Committee management – formation, rotation, and voting.
 ///
 /// Every 10 blocks, a new committee is formed using VRF-seeded randomness.
-/// The committee validates RAG proposals and produces aggregated proofs.
-/// Requires >2/3 agreement for a proposal to pass.
+/// Committee members vote on subjects (identified by hash) by submitting
+/// signed votes; a subject is finalized once the approving votes reach
+/// the committee's required quorum (>2/3 by default).
 use crate::crypto::vrf;
-use crate::types::{Address, CommitteeInfo, Hash, RAGProof, ValidatorVote};
-use crate::types::{DEFAULT_AGREEMENT_RATIO, DEFAULT_SIMILARITY_THRESHOLD};
+use crate::types::{Address, CommitteeInfo, Hash, ValidatorVote};
 use anyhow::{bail, Result};
 use std::collections::HashMap;
-use tracing::{debug, info, warn};
+use tracing::{debug, info};
 
 /// Committee manager handling formation, rotation, and vote collection.
 pub struct CommitteeManager {
@@ -18,7 +18,7 @@ pub struct CommitteeManager {
     /// VRF seed for the current epoch.
     current_seed: [u8; 32],
 
-    /// Pending votes for the current proposal being validated.
+    /// Pending votes, keyed by the hash of the subject being voted on.
     pending_votes: HashMap<Hash, Vec<ValidatorVote>>,
 
     /// Committee size.
@@ -93,117 +93,57 @@ impl CommitteeManager {
             .unwrap_or(false)
     }
 
-    /// Submit a vote for a proposal validation.
+    /// Submit a vote on a subject.
     ///
     /// Returns Ok if the vote was accepted, Err if the voter is not
     /// in the committee or already voted.
-    pub fn submit_vote(&mut self, proposal_hash: Hash, vote: ValidatorVote) -> Result<()> {
+    pub fn submit_vote(&mut self, subject_hash: Hash, vote: ValidatorVote) -> Result<()> {
         // Check if voter is in the committee
         if !self.is_committee_member(&vote.voter) {
             bail!("Voter {} is not a committee member", vote.voter);
         }
 
-        let votes = self.pending_votes.entry(proposal_hash).or_default();
+        let votes = self.pending_votes.entry(subject_hash).or_default();
 
         // Check for duplicate votes
         if votes.iter().any(|v| v.voter == vote.voter) {
-            bail!("Voter {} already voted on this proposal", vote.voter);
+            bail!("Voter {} already voted on this subject", vote.voter);
         }
 
         votes.push(vote);
         debug!(
-            "Vote recorded for proposal {}",
-            hex::encode(proposal_hash)[..16].to_string()
+            "Vote recorded for subject {}",
+            hex::encode(subject_hash)[..16].to_string()
         );
 
         Ok(())
     }
 
-    /// Check if enough votes have been collected to finalize a proposal.
-    pub fn has_enough_votes(&self, proposal_hash: &Hash) -> bool {
+    /// Number of approving votes collected for a subject.
+    pub fn approval_count(&self, subject_hash: &Hash) -> usize {
+        self.pending_votes
+            .get(subject_hash)
+            .map(|votes| votes.iter().filter(|v| v.approved).count())
+            .unwrap_or(0)
+    }
+
+    /// Check if enough approving votes have been collected to finalize a subject.
+    pub fn has_enough_votes(&self, subject_hash: &Hash) -> bool {
         if let Some(ref committee) = self.current_committee {
-            if let Some(votes) = self.pending_votes.get(proposal_hash) {
-                return votes.len() >= committee.required_votes();
-            }
+            return self.approval_count(subject_hash) >= committee.required_votes();
         }
         false
     }
 
-    /// Try to finalize a RAG proof from collected votes.
-    ///
-    /// If >2/3 of committee members approved with sufficient similarity,
-    /// produces an RAGProof. Otherwise returns None.
-    pub fn try_finalize_proof(
-        &mut self,
-        proposal_hash: &Hash,
-        aggregate_signature: Vec<u8>,
-    ) -> Option<RAGProof> {
-        let committee = self.current_committee.as_ref()?;
-        let votes = self.pending_votes.get(proposal_hash)?.clone();
-
-        if votes.len() < committee.required_votes() {
-            return None;
-        }
-
-        let approvals = votes.iter().filter(|v| v.approved).count();
-        let total = votes.len();
-
-        // Reject if the approval ratio is strictly below the threshold.
-        // Use integer math with 0.5% tolerance to avoid floating-point issues
-        // with exact fractions (e.g., 2/3 ≈ 0.6667 vs threshold 0.67):
-        //   approvals/total >= threshold - 0.005
-        //   approvals*1000 >= total * (threshold*1000 - 5)
-        let threshold_x1000 = (committee.threshold * 1000.0) as u64;
-        if (approvals as u64) * 1000 < (total as u64) * threshold_x1000.saturating_sub(5) {
-            let ratio = approvals as f32 / total as f32;
-            info!(
-                "Proposal {} rejected: {}/{} approvals ({:.1}%, need {:.1}%)",
-                hex::encode(proposal_hash)[..16].to_string(),
-                approvals,
-                total,
-                ratio * 100.0,
-                committee.threshold * 100.0,
-            );
-            return None;
-        }
-
-        // Build the RAG proof.
-        // `agreement_threshold` is the supermajority ratio (2/3).
-        // `similarity_threshold` is the minimum cosine similarity for valid votes.
-        let proof = RAGProof::new(
-            aggregate_signature,
-            approvals as u32,
-            votes,
-            DEFAULT_AGREEMENT_RATIO,
-            DEFAULT_SIMILARITY_THRESHOLD,
-            committee.required_votes() as u32,
-        );
-
-        if proof.is_valid() {
-            info!(
-                "RAG proof finalized for proposal {}: {}/{} approved, avg query sim={:.2}, avg output sim={:.2}",
-                hex::encode(proposal_hash)[..16].to_string(),
-                proof.approval_count(),
-                proof.validator_votes.len(),
-                proof.avg_query_similarity(),
-                proof.avg_output_similarity(),
-            );
-            Some(proof)
-        } else {
-            warn!("RAG proof failed validation (some votes below threshold)");
-            None
-        }
+    /// Clear pending votes for a subject (after finalization or timeout).
+    pub fn clear_votes(&mut self, subject_hash: &Hash) {
+        self.pending_votes.remove(subject_hash);
     }
 
-    /// Clear pending votes for a proposal (after finalization or timeout).
-    pub fn clear_votes(&mut self, proposal_hash: &Hash) {
-        self.pending_votes.remove(proposal_hash);
-    }
-
-    /// Get pending vote count for a proposal.
-    pub fn pending_vote_count(&self, proposal_hash: &Hash) -> usize {
+    /// Get pending vote count for a subject.
+    pub fn pending_vote_count(&self, subject_hash: &Hash) -> usize {
         self.pending_votes
-            .get(proposal_hash)
+            .get(subject_hash)
             .map(|v| v.len())
             .unwrap_or(0)
     }
@@ -245,42 +185,46 @@ mod tests {
     }
 
     #[test]
-    fn test_vote_collection_and_finalization() {
+    fn test_vote_collection_and_quorum() {
         let mut cm = CommitteeManager::new(5, 10);
         let validators = make_validators(10);
-        let seed = b"test_seed";
-        cm.form_committee(seed, &validators, 0);
+        cm.form_committee(b"test_seed", &validators, 0);
 
-        let proposal_hash = [42u8; 32];
+        let subject_hash = [42u8; 32];
         let committee_members: Vec<Address> = cm.current_committee().unwrap().members.clone();
 
-        // Submit 4 approving votes (4/5 > 2/3 threshold)
-        for i in 0..4 {
-            let vote = ValidatorVote::new(
-                committee_members[i].clone(),
-                true,
-                0.90,
-                0.88,
-                [i as u8; 32],
-            );
-            cm.submit_vote(proposal_hash, vote).unwrap();
+        // 3 approving votes is below the quorum of ceil(5 * 0.67) = 4
+        for (i, &member) in committee_members.iter().take(3).enumerate() {
+            let vote = ValidatorVote::new(member, true, vec![i as u8; 48]);
+            cm.submit_vote(subject_hash, vote).unwrap();
         }
+        assert!(!cm.has_enough_votes(&subject_hash));
 
-        // Not enough yet (need ceil(5 * 0.67) = 4 votes)
-        // Actually we just submitted 4, let's check
-        assert!(cm.has_enough_votes(&proposal_hash));
+        // A 4th approving vote reaches the quorum
+        let vote = ValidatorVote::new(committee_members[3], true, vec![3u8; 48]);
+        cm.submit_vote(subject_hash, vote).unwrap();
+        assert!(cm.has_enough_votes(&subject_hash));
+        assert_eq!(cm.approval_count(&subject_hash), 4);
+        assert_eq!(cm.pending_vote_count(&subject_hash), 4);
+    }
 
-        // 1 rejecting vote
-        let reject_vote =
-            ValidatorVote::new(committee_members[4].clone(), false, 0.70, 0.72, [4u8; 32]);
-        cm.submit_vote(proposal_hash, reject_vote).unwrap();
+    #[test]
+    fn test_rejecting_votes_do_not_count_toward_quorum() {
+        let mut cm = CommitteeManager::new(3, 10);
+        let validators = make_validators(10);
+        cm.form_committee(b"seed", &validators, 0);
 
-        // Should finalize with aggregate signature
-        let proof = cm.try_finalize_proof(&proposal_hash, vec![0u8; 48]);
-        assert!(proof.is_some());
-        let proof = proof.unwrap();
-        assert_eq!(proof.validator_votes.len(), 5);
-        assert_eq!(proof.approval_count(), 4);
+        let subject_hash = [7u8; 32];
+        let members = cm.current_committee().unwrap().members.clone();
+
+        // Only 1 of 3 members approves
+        for (i, member) in members.iter().enumerate() {
+            let vote = ValidatorVote::new(*member, i == 0, vec![i as u8; 48]);
+            cm.submit_vote(subject_hash, vote).unwrap();
+        }
+        assert!(!cm.has_enough_votes(&subject_hash));
+        assert_eq!(cm.approval_count(&subject_hash), 1);
+        assert_eq!(cm.pending_vote_count(&subject_hash), 3);
     }
 
     #[test]
@@ -289,14 +233,14 @@ mod tests {
         let validators = make_validators(10);
         cm.form_committee(b"seed", &validators, 0);
 
-        let proposal_hash = [1u8; 32];
-        let member = cm.current_committee().unwrap().members[0].clone();
+        let subject_hash = [1u8; 32];
+        let member = cm.current_committee().unwrap().members[0];
 
-        let vote = ValidatorVote::new(member.clone(), true, 0.9, 0.9, [0u8; 32]);
-        cm.submit_vote(proposal_hash, vote).unwrap();
+        let vote = ValidatorVote::new(member, true, vec![0u8; 48]);
+        cm.submit_vote(subject_hash, vote).unwrap();
 
-        let vote2 = ValidatorVote::new(member, true, 0.9, 0.9, [0u8; 32]);
-        assert!(cm.submit_vote(proposal_hash, vote2).is_err());
+        let vote2 = ValidatorVote::new(member, true, vec![0u8; 48]);
+        assert!(cm.submit_vote(subject_hash, vote2).is_err());
     }
 
     #[test]
@@ -305,10 +249,10 @@ mod tests {
         let validators = make_validators(10);
         cm.form_committee(b"seed", &validators, 0);
 
-        let proposal_hash = [1u8; 32];
+        let subject_hash = [1u8; 32];
         let non_member = Address::new([99u8; 20]);
 
-        let vote = ValidatorVote::new(non_member, true, 0.9, 0.9, [0u8; 32]);
-        assert!(cm.submit_vote(proposal_hash, vote).is_err());
+        let vote = ValidatorVote::new(non_member, true, vec![0u8; 48]);
+        assert!(cm.submit_vote(subject_hash, vote).is_err());
     }
 }

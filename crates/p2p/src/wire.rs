@@ -13,8 +13,7 @@
 
 use anyhow::{bail, Result};
 use dezon_core::types::{
-    Address, Block, BlockHeader, CommitteeInfo, MultisigPayload, MultisigSig, RAGProposal,
-    Transaction, TxType,
+    Address, Block, BlockHeader, CommitteeInfo, MultisigPayload, MultisigSig, Transaction, TxType,
 };
 
 // ---------------------------------------------------------------------------
@@ -199,18 +198,12 @@ fn serialize_transaction_into(
     tx: &Transaction,
 ) -> Result<()> {
     builder.set_tx_type(tx.tx_type.as_u8());
-    hash_to_capnp(
-        &mut builder.reborrow().init_proposal_hash(),
-        &tx.proposal_hash,
-    );
-    builder.set_proposal_data(&tx.proposal_data);
     // proposer is a struct pointer — init then set bytes
     address_to_capnp(&mut builder.reborrow().init_proposer(), &tx.proposer);
     // recipient is a struct pointer — init then set bytes
     address_to_capnp(&mut builder.reborrow().init_recipient(), &tx.recipient);
     builder.set_amount(&u128_to_le_bytes(tx.amount));
 
-    // TODO: rag_proof serialization when Cap'n Proto optional structs are supported
     builder.set_nonce(tx.nonce);
     builder.set_gas_price(&u128_to_le_bytes(tx.gas_price));
     builder.set_signature(&tx.signature);
@@ -247,9 +240,6 @@ fn deserialize_transaction(
 
     Ok(Transaction {
         tx_type,
-        proposal_hash: hash_from_capnp(&reader.get_proposal_hash()?)?,
-        proposal_data: reader.get_proposal_data()?.to_vec(),
-        rag_proof: None, // TODO: optional struct handling
         proposer: address_from_capnp(&reader.get_proposer()?)?,
         recipient: address_from_capnp(&reader.get_recipient()?)?,
         amount,
@@ -296,118 +286,6 @@ fn deserialize_multisig_payload(
         inner_nonce,
         signatures,
     }))
-}
-
-// ---------------------------------------------------------------------------
-// Proposal ↔ Cap'n Proto
-// ---------------------------------------------------------------------------
-
-/// Serialize a `RAGProposal` to Cap'n Proto bytes.
-pub fn serialize_proposal(proposal: &RAGProposal) -> Result<Vec<u8>> {
-    let mut message = capnp::message::Builder::new_default();
-    let mut prop_builder = message.init_root::<crate::proposals_capnp::r_a_g_proposal::Builder>();
-
-    prop_builder.set_query(&proposal.query);
-    prop_builder.set_output_text(&proposal.output_text);
-    prop_builder.set_query_embedding(&RAGProposal::serialize_embedding(&proposal.query_embedding));
-    prop_builder.set_output_embedding(&RAGProposal::serialize_embedding(
-        &proposal.output_embedding,
-    ));
-    // chunks_merkle_root is a struct pointer (Hash) — init then set bytes
-    hash_to_capnp(
-        &mut prop_builder.reborrow().init_chunks_merkle_root(),
-        &proposal.chunks_merkle_root,
-    );
-    // proposer_pubkey is a struct pointer (PublicKey) — init then set bytes
-    prop_builder
-        .reborrow()
-        .init_proposer_pubkey()
-        .set_bytes(proposal.proposer_pubkey.as_bytes());
-    prop_builder.set_nonce(proposal.nonce);
-    prop_builder.set_gas_limit(&u128_to_le_bytes(proposal.gas_limit));
-    prop_builder.set_gas_price(&u128_to_le_bytes(proposal.gas_price));
-    prop_builder.set_timestamp(proposal.timestamp);
-    // signature is a struct pointer (Signature) — init_data then copy
-    let sig_bytes = proposal.signature.as_bytes();
-    let sig_builder = prop_builder
-        .reborrow()
-        .init_signature(sig_bytes.len() as u32);
-    sig_builder.copy_from_slice(sig_bytes);
-
-    // Chunks (List(Data))
-    let chunk_count = proposal.chunks.len() as u32;
-    let mut chunks = prop_builder.reborrow().init_chunks(chunk_count);
-    for (i, chunk) in proposal.chunks.iter().enumerate() {
-        chunks.set(i as u32, chunk.as_slice());
-    }
-
-    // Chunk hashes (List(Data))
-    let hash_count = proposal.chunk_hashes.len() as u32;
-    let mut chunk_hashes = prop_builder.reborrow().init_chunk_hashes(hash_count);
-    for (i, hash) in proposal.chunk_hashes.iter().enumerate() {
-        chunk_hashes.set(i as u32, hash.as_slice());
-    }
-
-    Ok(capnp::serialize::write_message_to_words(&message))
-}
-
-/// Deserialize a `RAGProposal` from Cap'n Proto bytes.
-pub fn deserialize_proposal(data: &[u8]) -> Result<RAGProposal> {
-    let mut slice = data;
-    let message_reader = capnp::serialize::read_message_from_flat_slice(
-        &mut slice,
-        capnp::message::ReaderOptions::new(),
-    )?;
-    let reader = message_reader.get_root::<crate::proposals_capnp::r_a_g_proposal::Reader>()?;
-
-    // Chunks (List(Data)) — iter yields Result<&[u8], Error>
-    let chunks: Vec<Vec<u8>> = reader
-        .get_chunks()?
-        .iter()
-        .map(|c| c.map(|b| b.to_vec()))
-        .collect::<Result<Vec<_>, _>>()?;
-
-    // Chunk hashes (List(Data))
-    let chunk_hashes: Vec<[u8; 32]> = reader
-        .get_chunk_hashes()?
-        .iter()
-        .map(|h| {
-            let data = h.map_err(|e| anyhow::anyhow!("chunk hash read: {e}"))?;
-            let mut arr = [0u8; 32];
-            let len = data.len().min(32);
-            arr[..len].copy_from_slice(&data[..len]);
-            Ok::<[u8; 32], anyhow::Error>(arr)
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-
-    let merkle_root = hash_from_capnp(&reader.get_chunks_merkle_root()?)?;
-
-    let pubkey_bytes = reader.get_proposer_pubkey()?.get_bytes()?;
-    let pubkey = dezon_core::types::BlsPublicKey::new(pubkey_bytes.to_vec())
-        .unwrap_or_else(|_| dezon_core::types::BlsPublicKey::new(vec![0u8; 48]).unwrap());
-
-    let sig_bytes = reader.get_signature()?;
-    let signature = dezon_core::types::BlsSignature::new(sig_bytes.to_vec())
-        .unwrap_or_else(|_| dezon_core::types::BlsSignature::new(vec![0u8; 96]).unwrap());
-
-    let gas_limit_bytes = reader.get_gas_limit()?;
-    let gas_price_bytes = reader.get_gas_price()?;
-
-    Ok(RAGProposal {
-        query: reader.get_query()?.to_string()?,
-        chunks,
-        chunk_hashes,
-        output_text: reader.get_output_text()?.to_string()?,
-        query_embedding: RAGProposal::deserialize_embedding(reader.get_query_embedding()?),
-        output_embedding: RAGProposal::deserialize_embedding(reader.get_output_embedding()?),
-        chunks_merkle_root: merkle_root,
-        proposer_pubkey: pubkey,
-        nonce: reader.get_nonce(),
-        gas_limit: le_bytes_to_u128(gas_limit_bytes)?,
-        gas_price: le_bytes_to_u128(gas_price_bytes)?,
-        timestamp: reader.get_timestamp(),
-        signature,
-    })
 }
 
 // ---------------------------------------------------------------------------
@@ -516,27 +394,6 @@ mod tests {
     }
 
     #[test]
-    fn test_proposal_roundtrip() {
-        let proposal = RAGProposal::new(
-            "test query".to_string(),
-            vec![b"chunk1".to_vec()],
-            "test output".to_string(),
-            vec![0.1f32, 0.2],
-            vec![0.3f32, 0.4],
-            [1u8; 32],
-            dezon_core::types::BlsPublicKey::new(vec![1u8; 48]).unwrap(),
-            42,
-        );
-
-        let bytes = serialize_proposal(&proposal).unwrap();
-        let restored = deserialize_proposal(&bytes).unwrap();
-
-        assert_eq!(restored.query, proposal.query);
-        assert_eq!(restored.nonce, proposal.nonce);
-        assert_eq!(restored.chunks.len(), 1);
-    }
-
-    #[test]
     fn test_u128_le_bytes_roundtrip() {
         let val: u128 = 1_000_000_000_000_000_000_000_000u128;
         let bytes = u128_to_le_bytes(val);
@@ -593,17 +450,13 @@ mod tests {
     fn test_transfer_roundtrip() {
         let sender = Address::new([10u8; 20]);
         let recipient = Address::new([20u8; 20]);
-        let header = BlockHeader::with_chain_id(
-            dezon_core::types::ChainId::Main,
-            [1u8; 32],
-            1,
-            sender.clone(),
-        );
+        let header =
+            BlockHeader::with_chain_id(dezon_core::types::ChainId::Main, [1u8; 32], 1, sender);
 
         let mut tx = Transaction::new_transfer(
             5_000_000_000_000_000_000u128, // 5 tokens
-            recipient.clone(),
-            sender.clone(),
+            recipient,
+            sender,
             0,
             10,
         );
@@ -628,15 +481,11 @@ mod tests {
     fn test_multisig_roundtrip() {
         let sender = Address::new([10u8; 20]);
         let recipient = Address::new([30u8; 20]);
-        let header = BlockHeader::with_chain_id(
-            dezon_core::types::ChainId::Main,
-            [1u8; 32],
-            1,
-            sender.clone(),
-        );
+        let header =
+            BlockHeader::with_chain_id(dezon_core::types::ChainId::Main, [1u8; 32], 1, sender);
 
         let payload = MultisigPayload {
-            inner_recipient: recipient.clone(),
+            inner_recipient: recipient,
             inner_amount: 100_000_000_000_000_000_000u128, // 100 tokens
             inner_nonce: 0,
             signatures: vec![
@@ -655,7 +504,7 @@ mod tests {
             ],
         };
 
-        let tx = Transaction::new_multisig_transfer(payload, sender.clone(), 0, 10);
+        let tx = Transaction::new_multisig_transfer(payload, sender, 0, 10);
 
         let block = Block::new(header, vec![tx]);
 

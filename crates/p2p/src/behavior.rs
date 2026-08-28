@@ -1,7 +1,7 @@
 //! Composite NetworkBehaviour combining all P2P protocols.
 //!
 //! Wraps:
-//! - Gossipsub for block/proposal/committee propagation
+//! - Gossipsub for block/committee propagation
 //! - Request-Response for direct peer queries (block sync, tx sync, committee sync)
 //! - mDNS for local network peer discovery
 //! - Identify for peer information exchange
@@ -31,13 +31,12 @@ pub const DEZON_PROTOCOL: StreamProtocol = StreamProtocol::new("/dezon/req/1.0.0
 /// (e.g. `dezon-blocks:<chain_id_hex>`), but these base names remain the
 /// defaults for the main chain.
 pub const BLOCK_TOPIC: &str = "dezon-blocks";
-pub const PROPOSAL_TOPIC: &str = "dezon-proposals";
 pub const COMMITTEE_TOPIC: &str = "dezon-committee";
 
 /// A direct request message between peers.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct DirectRequestMessage {
-    /// Request type: "block_request", "tx_request", "committee_request", "status_request", "submit_proposal"
+    /// Request type: "block_request", "tx_request", "committee_request", "status_request"
     pub request_type: String,
     /// Serialized request data.
     pub data: Vec<u8>,
@@ -57,7 +56,7 @@ pub struct DirectResponseMessage {
 /// Composite behaviour for the Dezon P2P network.
 #[derive(NetworkBehaviour)]
 pub struct DezonBehaviour {
-    /// Gossipsub for broadcasting blocks, proposals, committee messages.
+    /// Gossipsub for broadcasting blocks and committee messages.
     pub gossipsub: Gossipsub,
 
     /// Request-response for direct peer communication.
@@ -251,7 +250,7 @@ impl DezonBehaviour {
     /// Subscribe to all default gossipsub topics (main chain).
     pub fn subscribe_topics(&mut self) -> Vec<gossipsub::TopicHash> {
         let mut topics = Vec::new();
-        for topic_name in [BLOCK_TOPIC, PROPOSAL_TOPIC, COMMITTEE_TOPIC] {
+        for topic_name in [BLOCK_TOPIC, COMMITTEE_TOPIC] {
             let topic = gossipsub::IdentTopic::new(topic_name);
             let hash = topic.hash();
             match self.gossipsub.subscribe(&topic) {

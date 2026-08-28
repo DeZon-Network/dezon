@@ -465,7 +465,7 @@ mod tests {
         let owner = test_address(1);
 
         let record = registry
-            .propose_colony(owner.clone(), "test-colony".to_string(), 1000, None, 10)
+            .propose_colony(owner, "test-colony".to_string(), 1000, None, 10)
             .unwrap();
 
         assert_eq!(record.state, ColonyState::Pending);
@@ -485,10 +485,10 @@ mod tests {
         let owner = test_address(1);
 
         let r1 = registry
-            .propose_colony(owner.clone(), "a".into(), 100, None, 1)
+            .propose_colony(owner, "a".into(), 100, None, 1)
             .unwrap();
         let r2 = registry
-            .propose_colony(owner.clone(), "b".into(), 200, None, 2)
+            .propose_colony(owner, "b".into(), 200, None, 2)
             .unwrap();
 
         assert_ne!(r1.colony_id, r2.colony_id);
@@ -501,7 +501,7 @@ mod tests {
         let owner = test_address(1);
 
         let colony_id = registry
-            .propose_colony(owner.clone(), "lifecycle".into(), 5000, None, 1)
+            .propose_colony(owner, "lifecycle".into(), 5000, None, 1)
             .unwrap()
             .colony_id;
 
@@ -535,7 +535,7 @@ mod tests {
         let owner = test_address(1);
 
         let colony_id = registry
-            .propose_colony(owner.clone(), "slash-me".into(), 10_000, None, 1)
+            .propose_colony(owner, "slash-me".into(), 10_000, None, 1)
             .unwrap()
             .colony_id;
 
@@ -555,7 +555,7 @@ mod tests {
         let owner = test_address(1);
 
         let colony_id = registry
-            .propose_colony(owner.clone(), "invalid".into(), 100, None, 1)
+            .propose_colony(owner, "invalid".into(), 100, None, 1)
             .unwrap()
             .colony_id;
 
@@ -582,7 +582,7 @@ mod tests {
         let owner = test_address(1);
 
         let colony_id = registry
-            .propose_colony(owner.clone(), "bridge-test".into(), 1_000_000, None, 1)
+            .propose_colony(owner, "bridge-test".into(), 1_000_000, None, 1)
             .unwrap()
             .colony_id;
 
@@ -611,7 +611,7 @@ mod tests {
         let owner = test_address(1);
 
         let colony_id = registry
-            .propose_colony(owner.clone(), "ckpt".into(), 100, None, 1)
+            .propose_colony(owner, "ckpt".into(), 100, None, 1)
             .unwrap()
             .colony_id;
 
@@ -628,15 +628,15 @@ mod tests {
         let owner = test_address(1);
 
         let c1 = registry
-            .propose_colony(owner.clone(), "c1".into(), 100, None, 1)
+            .propose_colony(owner, "c1".into(), 100, None, 1)
             .unwrap()
             .colony_id;
         let _c2 = registry
-            .propose_colony(owner.clone(), "c2".into(), 200, None, 2)
+            .propose_colony(owner, "c2".into(), 200, None, 2)
             .unwrap()
             .colony_id;
         let _c3 = registry
-            .propose_colony(owner.clone(), "c3".into(), 300, None, 3)
+            .propose_colony(owner, "c3".into(), 300, None, 3)
             .unwrap()
             .colony_id;
 
@@ -655,7 +655,7 @@ mod tests {
         let owner = test_address(1);
 
         registry
-            .propose_colony(owner.clone(), "ser".into(), 100, None, 1)
+            .propose_colony(owner, "ser".into(), 100, None, 1)
             .unwrap();
 
         let bytes = registry.to_bytes();
@@ -669,7 +669,7 @@ mod tests {
         let record = ColonyRecord::new(
             colony_id,
             test_address(1),
-            ChainParams::colony_default(colony_id.clone(), "test".into()),
+            ChainParams::colony_default(colony_id, "test".into()),
             1000,
             10,
             1,
@@ -696,7 +696,7 @@ mod tests {
         let owner = test_address(1);
 
         let cid = ColonyId::from_seed("custom");
-        let custom_params = ChainParams::colony_default(cid.clone(), "custom".into());
+        let custom_params = ChainParams::colony_default(cid, "custom".into());
         let record = registry
             .propose_colony(owner, "custom".into(), 500, Some(custom_params), 1)
             .unwrap();

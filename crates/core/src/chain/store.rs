@@ -308,7 +308,7 @@ mod tests {
         let store = ChainStore::open(tmp.path()).unwrap();
 
         let addr = crate::types::Address::new([42u8; 20]);
-        let stake = StakeInfo::new(addr.clone(), 1000, 0, 100);
+        let stake = StakeInfo::new(addr, 1000, 0, 100);
         store.put_stake(&stake).unwrap();
 
         let retrieved = store.get_stake(&addr).unwrap().unwrap();

@@ -19,7 +19,6 @@ fn main() {
             (name = "chain", description = "Chain metadata"),
             (name = "balance", description = "Account balance queries"),
             (name = "nonce", description = "Account nonce queries"),
-            (name = "proposals", description = "RAG proposal submission"),
             (name = "staking", description = "Token staking operations"),
             (name = "transfers", description = "Coin transfers"),
             (name = "multisig", description = "Multisig treasury operations"),
@@ -35,7 +34,6 @@ fn main() {
             crate::build_spec::handle_chain_info,
             crate::build_spec::handle_balance,
             crate::build_spec::handle_nonce,
-            crate::build_spec::handle_submit_proposal,
             crate::build_spec::handle_stake,
             crate::build_spec::handle_stake_info,
             crate::build_spec::handle_transfer,
@@ -58,8 +56,6 @@ fn main() {
                 crate::build_spec::ChainInfoResponse,
                 crate::build_spec::BalanceResponse,
                 crate::build_spec::NonceResponse,
-                crate::build_spec::ProposalRequest,
-                crate::build_spec::ProposalResponse,
                 crate::build_spec::StakeRequest,
                 crate::build_spec::StakeResponse,
                 crate::build_spec::StakeInfoResponse,
@@ -90,7 +86,7 @@ fn main() {
     spec.info.title = "Dezon Blockchain API".to_string();
     spec.info.description = Some(
         "REST API for the Dezon blockchain node. Provides endpoints for chain queries, \
-         token transfers, RAG proposals, staking, multisig treasury operations, \
+         token transfers, staking, multisig treasury operations, \
          sub-chain management, and cross-chain bridging."
             .to_string(),
     );
@@ -173,20 +169,6 @@ mod build_spec {
     pub struct NonceResponse {
         pub address: String,
         pub nonce: u64,
-    }
-
-    #[derive(Deserialize, utoipa::ToSchema)]
-    pub struct ProposalRequest {
-        pub query: String,
-        #[serde(default)]
-        pub address: Option<String>,
-    }
-
-    #[derive(Serialize, utoipa::ToSchema)]
-    pub struct ProposalResponse {
-        pub accepted: bool,
-        pub proposal_id: String,
-        pub message: String,
     }
 
     #[derive(Deserialize, utoipa::ToSchema)]
@@ -371,14 +353,6 @@ mod build_spec {
 
     #[utoipa::path(get, path = "/api/nonce/{address}", tag = "nonce", params(("address" = String, Path)), responses((status = 200, body = NonceResponse)))]
     pub async fn handle_nonce(_: State<S>, _: Path<String>) -> Result<Json<NonceResponse>, E> {
-        unimplemented!()
-    }
-
-    #[utoipa::path(post, path = "/api/proposals", tag = "proposals", request_body = ProposalRequest, responses((status = 200, body = ProposalResponse)))]
-    pub async fn handle_submit_proposal(
-        _: State<S>,
-        _: Json<ProposalRequest>,
-    ) -> Result<Json<ProposalResponse>, E> {
         unimplemented!()
     }
 

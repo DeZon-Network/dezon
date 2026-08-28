@@ -4,7 +4,6 @@
 //! - `GET  /api/status`            — node status (type, peer_id, chain height)
 //! - `GET  /api/chain/info`        — chain metadata (height, committee size, etc.)
 //! - `GET  /api/balance/:address`  — account balance (u128 in base units)
-//! - `POST /api/proposals`          — submit a RAG proposal
 //! - `POST /api/stake`              — stake tokens
 //! - `GET  /api/stake/:address`     — query staking info
 //! - `POST /api/transfer`           — transfer tokens between accounts
@@ -59,7 +58,6 @@ use dezon_core::types::{
         (name = "chain", description = "Chain metadata"),
         (name = "balance", description = "Account balance queries"),
         (name = "nonce", description = "Account nonce queries"),
-        (name = "proposals", description = "RAG proposal submission"),
         (name = "staking", description = "Token staking operations"),
         (name = "transfers", description = "Coin transfers"),
         (name = "multisig", description = "Multisig treasury operations"),
@@ -71,7 +69,6 @@ use dezon_core::types::{
         handle_chain_info,
         handle_balance,
         handle_nonce,
-        handle_submit_proposal,
         handle_stake,
         handle_stake_info,
         handle_transfer,
@@ -94,8 +91,6 @@ use dezon_core::types::{
             ChainInfoResponse,
             BalanceResponse,
             NonceResponse,
-            ProposalRequest,
-            ProposalResponse,
             StakeRequest,
             StakeResponse,
             StakeInfoResponse,
@@ -129,7 +124,7 @@ impl utoipa::Modify for SecurityAddon {
         openapi.info.title = "Dezon Blockchain API".to_string();
         openapi.info.description = Some(
             "REST API for the Dezon blockchain node. Provides endpoints for chain queries, \
-             token transfers, RAG proposals, staking, multisig treasury operations, \
+             token transfers, staking, multisig treasury operations, \
              sub-chain management, and cross-chain bridging."
                 .to_string(),
         );
@@ -206,22 +201,6 @@ pub struct BalanceResponse {
 pub struct NonceResponse {
     pub address: String,
     pub nonce: u64,
-}
-
-#[derive(Deserialize, utoipa::ToSchema)]
-pub struct ProposalRequest {
-    /// The RAG query string.
-    pub query: String,
-    /// Optional proposer address.
-    #[serde(default)]
-    pub address: Option<String>,
-}
-
-#[derive(Serialize, utoipa::ToSchema)]
-pub struct ProposalResponse {
-    pub accepted: bool,
-    pub proposal_id: String,
-    pub message: String,
 }
 
 #[derive(Deserialize, utoipa::ToSchema)]
@@ -546,43 +525,6 @@ async fn handle_nonce(
     Ok(Json(NonceResponse {
         address: address_hex,
         nonce,
-    }))
-}
-
-#[utoipa::path(
-    post,
-    path = "/api/proposals",
-    tag = "proposals",
-    request_body = ProposalRequest,
-    responses(
-        (status = 200, description = "Proposal accepted", body = ProposalResponse),
-        (status = 400, description = "Empty query", body = ErrorResponse),
-    )
-)]
-/// `POST /api/proposals` — accept a RAG proposal for gossip broadcasting.
-///
-/// Note: The actual gossip broadcast happens through the P2P layer. The API
-/// records the proposal and returns a proposal ID. In the node runtime,
-/// the submitted proposal is gossiped to the network.
-async fn handle_submit_proposal(
-    State(_state): State<Arc<ApiState>>,
-    Json(req): Json<ProposalRequest>,
-) -> Result<Json<ProposalResponse>, (StatusCode, Json<ErrorResponse>)> {
-    if req.query.is_empty() {
-        return Err((
-            StatusCode::BAD_REQUEST,
-            Json(ErrorResponse {
-                error: "Query must not be empty".to_string(),
-            }),
-        ));
-    }
-
-    let proposal_id = hex::encode(hash_data(req.query.as_bytes()))[..16].to_string();
-
-    Ok(Json(ProposalResponse {
-        accepted: true,
-        proposal_id,
-        message: "Proposal accepted and will be broadcast to the network".to_string(),
     }))
 }
 
@@ -1372,8 +1314,6 @@ pub fn build_router(state: Arc<ApiState>) -> Router {
         .route("/api/balance/:address", get(handle_balance))
         // Nonce
         .route("/api/nonce/:address", get(handle_nonce))
-        // Proposals
-        .route("/api/proposals", post(handle_submit_proposal))
         // Staking
         .route("/api/stake", post(handle_stake))
         .route("/api/stake/:address", get(handle_stake_info))
@@ -1477,7 +1417,7 @@ mod tests {
         let resp = app
             .oneshot(
                 axum::http::Request::builder()
-                    .uri(&format!("/api/balance/{}", addr_hex))
+                    .uri(format!("/api/balance/{}", addr_hex))
                     .body(Body::empty())
                     .unwrap(),
             )
@@ -1527,33 +1467,6 @@ mod tests {
                 axum::http::Request::builder()
                     .method("POST")
                     .uri("/api/stake")
-                    .header("content-type", "application/json")
-                    .body(Body::from(serde_json::to_string(&body).unwrap()))
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-
-        assert_eq!(resp.status(), StatusCode::OK);
-    }
-
-    #[tokio::test]
-    async fn test_proposal_endpoint() {
-        let state = test_state();
-        let app = build_router(state);
-
-        use axum::body::Body;
-        use tower::ServiceExt;
-
-        let body = serde_json::json!({
-            "query": "What is the maximum voltage for industrial motors?"
-        });
-
-        let resp = app
-            .oneshot(
-                axum::http::Request::builder()
-                    .method("POST")
-                    .uri("/api/proposals")
                     .header("content-type", "application/json")
                     .body(Body::from(serde_json::to_string(&body).unwrap()))
                     .unwrap(),

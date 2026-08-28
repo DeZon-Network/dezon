@@ -6,7 +6,6 @@ description = "Dezon wallet CLI binary (dezon-wallet): keys, staking, bridging, 
 
 [dependencies]
 dezon-core = { workspace = true }
-dezon-colony = { workspace = true }
 tokio = { workspace = true }
 anyhow = { workspace = true }
 tracing = { workspace = true }

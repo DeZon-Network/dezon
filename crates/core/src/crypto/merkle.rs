@@ -1,8 +1,8 @@
-/// Merkle tree implementation for chunk commitment proofs.
+/// Merkle tree implementation for commitment proofs.
 ///
-/// Used by the RAG layer to create cryptographic commitments to the set
-/// of retrieved document chunks. The Merkle root is included in proposals
-/// and verified by validators.
+/// Creates a cryptographic commitment to an ordered list of items; the
+/// Merkle root binds the full set and individual leaves can be proven
+/// with inclusion proofs.
 use crate::types::Hash;
 use sha2::{Digest, Sha256};
 
@@ -257,8 +257,8 @@ mod tests {
         let root = tree.root();
 
         // Verify proof for each leaf using the index-aware verifier
-        for i in 0..chunks.len() {
-            let leaf_hash = hash_leaf(&chunks[i]);
+        for (i, chunk) in chunks.iter().enumerate() {
+            let leaf_hash = hash_leaf(chunk);
             let proof = tree.proof(i);
             assert!(
                 MerkleTree::verify_proof_at_index(leaf_hash, &proof, root, i),
@@ -268,8 +268,8 @@ mod tests {
         }
 
         // Also verify the index-free recursive verifier works
-        for i in 0..chunks.len() {
-            let leaf_hash = hash_leaf(&chunks[i]);
+        for (i, chunk) in chunks.iter().enumerate() {
+            let leaf_hash = hash_leaf(chunk);
             let proof = tree.proof(i);
             assert!(
                 MerkleTree::verify_proof(leaf_hash, &proof, root),

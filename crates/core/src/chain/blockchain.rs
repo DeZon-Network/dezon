@@ -2,7 +2,7 @@
 ///
 /// The Blockchain struct orchestrates:
 /// - Adding new blocks
-/// - Validating blocks (header, transactions, RAG proofs)
+/// - Validating blocks (header, transactions)
 /// - Chain state management
 /// - Pruning for light nodes (last 100 blocks)
 use crate::chain::genesis;
@@ -174,13 +174,9 @@ impl Blockchain {
             return self.validate_multisig_transaction(tx, gas_cost);
         }
 
-        // Check proposer has sufficient balance for gas (+ amount for transfers)
+        // Check proposer has sufficient balance for gas + amount
         let balance = self.state.get_balance(&tx.proposer)?;
-        let required = if tx.is_transfer() {
-            gas_cost.saturating_add(tx.amount)
-        } else {
-            gas_cost
-        };
+        let required = gas_cost.saturating_add(tx.amount);
         if balance < required {
             bail!(
                 "Insufficient balance: have {}, need {} (gas={}, amount={})",
@@ -220,13 +216,6 @@ impl Blockchain {
         let signing_hash = tx.signing_hash();
         if !crate::crypto::bls::verify_signature(&signing_hash, &tx.signature, &pubkey)? {
             bail!("Invalid BLS signature for transaction from {}", tx.proposer);
-        }
-
-        // Check RAG proof validity if present
-        if let Some(ref proof) = tx.rag_proof {
-            if !proof.is_valid() {
-                bail!("RAG proof is invalid: does not meet supermajority or threshold");
-            }
         }
 
         Ok(())

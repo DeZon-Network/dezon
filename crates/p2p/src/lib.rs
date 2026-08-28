@@ -19,9 +19,6 @@ pub mod types_capnp {
 pub mod blocks_capnp {
     include!(concat!(env!("OUT_DIR"), "/blocks_capnp.rs"));
 }
-pub mod proposals_capnp {
-    include!(concat!(env!("OUT_DIR"), "/proposals_capnp.rs"));
-}
 pub mod consensus_capnp {
     include!(concat!(env!("OUT_DIR"), "/consensus_capnp.rs"));
 }

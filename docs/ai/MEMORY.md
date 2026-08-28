@@ -1,6 +1,48 @@
 # MEMORY.md — Session History & Architecture Decisions
 
-> Last updated: 2026-07-02
+> Last updated: 2026-08-28
+
+---
+
+## Session: RAG/LLM Removal — Simple PoS Base (2026-08-28)
+
+### Objective
+Remove all RAG/LLM concepts (proposals, similarity thresholds, Qdrant, Ollama,
+embeddings, KB indexing) to leave a **simple PoS chain base** for the upcoming
+consensus redesign (see WhitePaper.md — Colony/harvest architecture). Landed on
+local `main`.
+
+### What Was Done
+- **Deleted modules**: `dezon-core/src/rag/*`, `consensus/validator.rs`,
+  `types/proposal.rs` (RAGProposal), `types/rag_proof.rs` (RAGProof +
+  ValidatorVote), `tests/rag_test.rs`, `kb/`, `schemas/proposals.capnp`,
+  `docs/ai/PROJECT.md`
+- **New slim `ValidatorVote`** (`types/vote.rs`): `{voter, approved, signature}`
+  keyed by subject hash — kept as scaffolding for the future BFT consensus
+  (user decision). `CommitteeManager::has_enough_votes` now counts *approving*
+  votes; added `approval_count()`
+- **Transaction model**: only `Transfer` and `Multisig` variants; removed
+  `proposal_hash`/`proposal_data`/`rag_proof` fields and proposal constructors
+- **Cap'n Proto schemas cleaned** (wire compat intentionally broken — devnet):
+  blocks.capnp Transaction renumbered; consensus.capnp `ValidationVoteMessage`
+  → slim `VoteMessage`; network.capnp proposal variants/structs removed
+- **Removed**: `publish_proposal`/`deserialize_proposal` (p2p), `PROPOSAL_TOPIC`,
+  `index-kb` + RAG CLI flags + NodeConfig RAG fields (node), `submit-rag` +
+  `sign --proposal-file` (wallet), `/api/proposals` (api)
+- **Deps removed**: qdrant-client, uuid, tokio-test (workspace); core: tokio,
+  futures, thiserror, chrono, reqwest; node: bincode; wallet: dezon-colony
+- **Docker**: removed qdrant service/env/volumes and `COPY kb/` (build breaker)
+- **Fixed pre-existing**: `tower` missing `util` feature (api tests could not
+  compile); clippy `-D warnings` now passes workspace-wide (clone-on-Copy etc.)
+- **Docs**: README rewritten as PoS L1 + Colonies; AGENTS.md synced
+
+### State After
+- 300+ tests pass (core 118 unit + 13 integration, colony 140 + 12, p2p 7,
+  api 6, node 6), clippy `-D warnings` clean, fmt applied
+- `DEFAULT_SIMILARITY_THRESHOLD` no longer exists; quorum is
+  `DEFAULT_AGREEMENT_RATIO = 0.67` via `CommitteeInfo::required_votes()`
+- Note: local `main` and `origin/main` (PR #1 merge) have diverged; pushing is
+  a separate decision
 
 ---
 

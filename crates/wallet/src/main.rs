@@ -3,7 +3,6 @@
 /// Usage:
 ///   dezon-wallet keygen --output my_key.json
 ///   dezon-wallet info --key-file my_key.json
-///   dezon-wallet submit-rag "What is the max voltage?" --node http://localhost:8000
 use clap::Parser;
 
 #[tokio::main]
