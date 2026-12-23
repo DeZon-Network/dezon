@@ -6,11 +6,11 @@ from pathlib import Path
 import sys
 import time
 
-from beta_cluster import (NETWORKS, advance, command, deploy, endpoint, inspect, load,
+from dezon_cluster import (NETWORKS, advance, command, deploy, endpoint, inspect, load,
                           prepare, recover, require, rpc)
 
 ROOT = Path.home() / "lab"
-BETA = "dezon-beta"
+BIN = "dezon"
 HOSTS = [f"v{i}" for i in range(5)]
 
 
@@ -39,7 +39,7 @@ def check_heads(doc, count, sequence):
 def finalize(doc, count):
     for r in range(64):
         try:
-            result = advance(doc, BETA, r)
+            result = advance(doc, BIN, r)
         except RuntimeError as err:
             if "no proposer available" in str(err):
                 continue
@@ -51,7 +51,7 @@ def finalize(doc, count):
 
 def deploy_all(network, hotstuff=False, quic=False):
     require(network in NETWORKS, "not a pilot network")
-    doc = prepare(ROOT, BETA, network, HOSTS, 18600, hotstuff=hotstuff, quic=quic,
+    doc = prepare(ROOT, BIN, network, HOSTS, 18600, hotstuff=hotstuff, quic=quic,
                   endpoints=HOSTS, regions=["docker"]*5)
     for i in range(5):
         deploy(ROOT,doc,i,container=True)
@@ -101,7 +101,7 @@ def exercise(action):
                 require("misrouted" in str(err), "unexpected inventory error")
             else:
                 raise RuntimeError("incompatible peer accepted")
-        reg = command(BETA,"register-colony",ROOT/"wallet",urls[0],"5",
+        reg = command(BIN,"register-colony",ROOT/"wallet",urls[0],"5",
                       "--hive","north","--access","published","--salt","af"*32,"--cap",str(10**18))
         finalize(doc,5)
         receipt = rpc(urls[0],"core_getReceipt",{"id":reg["id"]})
@@ -113,20 +113,20 @@ def exercise(action):
         require(set(live)==set(urls[:3]), "unexpected surviving replicas")
         recipient=json.loads((ROOT/"wallet/public.json").read_text())[6]
         before=int(rpc(urls[0],"core_getBalance",{"key":recipient})["balance"])
-        tx=command(BETA,"wallet",ROOT/"wallet",urls[0],"5",json.dumps({
+        tx=command(BIN,"wallet",ROOT/"wallet",urls[0],"5",json.dumps({
             "Transfer":{"to":recipient,"amount":str(10**18)}}))
         (ROOT/"transfer.json").write_text(json.dumps(dict(id=tx["id"],to=recipient,before=before,
                                                  colony=(ROOT/"colony").read_text())))
         # Exercise the actual voting protocol even though the controller refuses 3/5.
         try:
-            advance(doc,BETA,0)
+            advance(doc,BIN,0)
         except ValueError as exc:
             require("fewer than four" in str(exc), "unexpected coordinator error")
         else:
             raise RuntimeError("coordinator allowed a minority")
         for r in range(64):
             try:
-                command(BETA,"step","--round",str(r),*live)
+                command(BIN,"step","--round",str(r),*live)
             except RuntimeError as exc:
                 if "no proposer available" in str(exc):
                     continue
@@ -154,7 +154,7 @@ def exercise(action):
     if action == "catchup":
         live=wait_live(doc,5)
         require(live[urls[4]][0]==1 and all(live[u][0]==2 for u in urls[:4]),"missing lag")
-        recover(doc,BETA)
+        recover(doc,BIN)
         check_heads(doc,5,2)
         verify_transfer(urls)
         finalize(doc,5)
@@ -171,7 +171,7 @@ def exercise(action):
             require(rpc(urls[4],"core_getNetwork")["sequence"]==0,"invalid checkpoint installed")
         else:
             raise RuntimeError("modified checkpoint accepted")
-        recover(doc,BETA)
+        recover(doc,BIN)
         verify_transfer(urls)
         return dict(check_heads(doc,5,3), replayed=3,modified_checkpoint_refused=True)
     if action == "final":

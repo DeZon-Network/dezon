@@ -1,4 +1,4 @@
-use dezon_beta::{consensus::Node, ledger::*, registry::*, storage::*};
+use dezon::{consensus::Node, ledger::*, registry::*, storage::*};
 use dezon_protocol::{hash, packet::*, policy::AccessMode, pos, Signed};
 #[test]
 fn fee_vectors() -> anyhow::Result<()> {
@@ -118,7 +118,7 @@ fn paid_copy_and_unique_commitment() -> anyhow::Result<()> {
 
 #[test]
 fn two_hives_merge_and_late_correction() -> anyhow::Result<()> {
-    use dezon_beta::frames::FrameProof;
+    use dezon::frames::FrameProof;
     let (g, keys) = local_fixture("local")?;
     let mut node = Node::new(g)?;
     let owner = pos::public_key(&keys[0])?;

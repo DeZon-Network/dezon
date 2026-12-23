@@ -1,5 +1,5 @@
 use anyhow::Result;
-use dezon_beta::{consensus::*, hotstuff::*, ledger::*};
+use dezon::{consensus::*, hotstuff::*, ledger::*};
 use dezon_protocol::{pos, Secret};
 fn fixture() -> Result<(Node, Vec<Secret>)> {
     let (mut g, keys) = local_fixture("dezon-testnet-1")?;
@@ -189,7 +189,7 @@ fn crash_replay_and_missing_journal() -> Result<()> {
 
 #[test]
 fn committee_handoffs_and_scoped_proofs() -> Result<()> {
-    use dezon_beta::frames::FrameProof;
+    use dezon::frames::FrameProof;
     use dezon_protocol::{
         hash,
         packet::{Packet, Reading, Sample},
@@ -524,7 +524,7 @@ fn protocol_is_pinned_before_voting_or_replay() -> Result<()> {
     other.commit(cp, None)?;
     assert_eq!(hs.previous()?, other.previous()?);
     let tmp = tempfile::tempdir()?;
-    let mut r = dezon_beta::peers::Replica {
+    let mut r = dezon::peers::Replica {
         node: other,
         path: tmp.path().join("0.chain"),
         key: k[0],

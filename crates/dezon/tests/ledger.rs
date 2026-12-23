@@ -1,4 +1,4 @@
-use dezon_beta::{consensus::*, ledger::*};
+use dezon::{consensus::*, ledger::*};
 use dezon_protocol::{generate, pos::public_key};
 #[test]
 fn quorum_replay_restart_and_atomic_conflicts() -> anyhow::Result<()> {

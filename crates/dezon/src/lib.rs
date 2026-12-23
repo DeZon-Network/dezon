@@ -1,4 +1,4 @@
-//! DeZon beta v1.
+//! DeZon v1.
 pub mod consensus;
 pub mod frames;
 pub mod hotstuff;

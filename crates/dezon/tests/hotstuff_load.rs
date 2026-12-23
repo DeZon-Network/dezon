@@ -1,6 +1,6 @@
 //! Opt-in wall-clock trial using five real loopback RPC and peer listeners.
 use anyhow::{ensure, Context, Result};
-use dezon_beta::{
+use dezon::{
     consensus::Node,
     hotstuff::Journal,
     ledger::*,
@@ -44,7 +44,7 @@ async fn quic_packet_latency() -> Result<()> {
 }
 
 async fn packet_trial(use_quic: bool) -> Result<()> {
-    use dezon_beta::quic;
+    use dezon::quic;
     let (mut g, keys) = local_fixture("dezon-testnet-1")?;
     g.hotstuff = true;
     let dir = tempfile::tempdir()?;

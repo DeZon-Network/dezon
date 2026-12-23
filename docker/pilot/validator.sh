@@ -6,7 +6,7 @@ read -r network index < "$HOME/.pilot-start"
 case "$network" in dezon-testnet-1|dezon-rehearsal-1) ;; *) exit 2 ;; esac
 case "$index" in [0-4]) ;; *) exit 2 ;; esac
 dir="$HOME/.local/share/dezon/$network"
-set -- dezon-beta serve "$dir" "$index" 18600
+set -- dezon serve "$dir" "$index" 18600
 if [ -f "$dir/seeds.json" ]; then
     set -- "$@" --quic-bind 0.0.0.0:18601
 elif grep -q '"hotstuff": true' "$dir/genesis.json"; then

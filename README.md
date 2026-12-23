@@ -1,8 +1,8 @@
 # Dezon — IoT-based Blockchain with Sovereign Sub-Chains
 
-## Colony DAG beta · release candidate
+## Colony DAG · release candidate
 
-Run `cargo run --locked -p dezon-beta -- demo`. The beta uses fresh test identities,
+Run `cargo run --locked -p dezon -- demo`. This release uses fresh test identities,
 a Core DAG and one DAG per Colony. Each Hive has one active gateway and inherits the
 Colony's PRIVATE, PUBLIC or PUBLISHED mode. H gateways buffer signed readings
 during outages and support automatic packet delivery with `--worker`. Restricted
@@ -160,8 +160,8 @@ dezon/
 │   ├── dezon-api/           # HTTP API server (axum + tower)
 │   ├── dezon-node/          # Node binary: multi-chain runtime, P2P, CLI (clap)
 │   ├── dezon-wallet/        # Wallet binary: HD wallet (BIP-39), keygen, staking, bridging, CLI
-│   ├── protocol/            # Beta ledger, proofs and access rules
-│   ├── beta/                # Beta validator, observer and CLI
+│   ├── protocol/            # Ledger, proofs and access rules
+│   ├── dezon/               # Validator, observer and CLI
 │   └── hive/                # Hive gateway for signed sensor readings
 └── README.md
 ```

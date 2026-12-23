@@ -1,4 +1,4 @@
-use dezon_beta::registry::*;
+use dezon::registry::*;
 use dezon_protocol::{generate, policy::*, pos::public_key, Domain};
 #[test]
 fn discovery_and_rotation() -> anyhow::Result<()> {

@@ -2,7 +2,7 @@
 resolver = "2"
 members = [
     "crates/protocol",
-    "crates/beta",
+    "crates/dezon",
     "crates/hive",
     "crates/core",
     "crates/colony",

@@ -1,7 +1,7 @@
-//! Local beta operator. All listener sockets are intentionally loopback-only.
+//! Local operator. All listener sockets are intentionally loopback-only.
 use anyhow::{ensure, Context, Result};
 use clap::{Parser, Subcommand};
-use dezon_beta::{
+use dezon::{
     consensus::Node,
     ledger::*,
     peers::{call, peer_domain, step, sync, Replica},
@@ -141,7 +141,7 @@ fn init(dir: &Path, network: &str, hotstuff: bool, quic: bool) -> Result<Value> 
     fs::create_dir(dir)?;
     if quic {
         for (i, k) in keys.iter().enumerate() {
-            let peer = dezon_beta::quic::create_identity(&dir.join(format!("{i}.p2p")))?;
+            let peer = dezon::quic::create_identity(&dir.join(format!("{i}.p2p")))?;
             g.transport.insert(pos::public_key(k)?, peer.to_string());
         }
     }
@@ -158,8 +158,7 @@ fn init(dir: &Path, network: &str, hotstuff: bool, quic: bool) -> Result<Value> 
         opts.open(dir.join(format!("{i}.key")))?
             .write_all(hex::encode(k).as_bytes())?;
         if hotstuff {
-            dezon_beta::hotstuff::Journal::new(&node, k)?
-                .install(&dir.join(format!("{i}.chain")), k)?;
+            dezon::hotstuff::Journal::new(&node, k)?.install(&dir.join(format!("{i}.chain")), k)?;
         }
         pubkeys.push(pos::public_key(k)?);
     }
@@ -274,7 +273,7 @@ async fn main() -> Result<()> {
             seeds,
         } => {
             let listener = tokio::net::TcpListener::bind(("127.0.0.1", port)).await?;
-            dezon_beta::quic::observe(genesis(&dir)?, &dir, listener, quic_bind, seeds).await?;
+            dezon::quic::observe(genesis(&dir)?, &dir, listener, quic_bind, seeds).await?;
             return Ok(());
         }
         Command::Serve {
@@ -307,8 +306,8 @@ async fn main() -> Result<()> {
                 if seeds.is_empty() {
                     seeds = serde_json::from_slice(&fs::read(dir.join("seeds.json"))?)?;
                 }
-                let transport = dezon_beta::quic::identity(&dir.join(format!("{index}.p2p")))?;
-                dezon_beta::quic::serve(replica, transport, listener, bind, seeds).await?;
+                let transport = dezon::quic::identity(&dir.join(format!("{index}.p2p")))?;
+                dezon::quic::serve(replica, transport, listener, bind, seeds).await?;
                 return Ok(());
             }
             ensure!(
@@ -316,7 +315,7 @@ async fn main() -> Result<()> {
                 "QUIC listener required"
             );
             if replica.node.genesis.hotstuff {
-                dezon_beta::mesh::serve(
+                dezon::mesh::serve(
                     replica,
                     listener,
                     mesh_bind.context("missing mesh bind")?,

@@ -925,7 +925,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "dezon-beta"
+name = "dezon"
 version = "0.2.0"
 dependencies = [
  "anyhow",

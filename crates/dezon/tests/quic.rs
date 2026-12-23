@@ -1,6 +1,6 @@
 //! Exercise real UDP transports and loopback RPC with fresh, disposable identities.
 use anyhow::{ensure, Context, Result};
-use dezon_beta::peers::call;
+use dezon::peers::call;
 use serde_json::{json, Value};
 use std::{
     fs,
@@ -10,7 +10,7 @@ use std::{
     time::{Duration, Instant},
 };
 use tokio::time::sleep;
-const BIN: &str = env!("CARGO_BIN_EXE_dezon-beta");
+const BIN: &str = env!("CARGO_BIN_EXE_dezon");
 
 struct Lab {
     dir: tempfile::TempDir,
@@ -209,7 +209,7 @@ async fn standby_joins_only_after_finalized_boundary() -> Result<()> {
 
 #[test]
 fn managed_genesis_rejects_unregistered_deposit() -> Result<()> {
-    use dezon_beta::{
+    use dezon::{
         consensus::Node,
         ledger::{Genesis, Op, Tx, UNIT},
     };

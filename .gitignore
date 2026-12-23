@@ -9,7 +9,7 @@ specs/
 .specify/
 examples/
 scripts/
-BETA_IMPLEMENTATION_PLAN.md
+IMPLEMENTATION_PLAN.md
 Plan.md
 .idea/
 .zcode/

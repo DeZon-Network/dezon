@@ -295,8 +295,8 @@ mod multichain_runtime_tests {
         let _colony_a_bc = Blockchain::open(&colony_a_dir).unwrap();
 
         // 3. Colony B
-        let colony_b_id = ColonyId::from_seed("colony-beta");
-        let mut params_b = ChainParams::colony_default(colony_b_id, "colony-beta".to_string());
+        let colony_b_id = ColonyId::from_seed("colony-b");
+        let mut params_b = ChainParams::colony_default(colony_b_id, "colony-b".to_string());
         params_b.committee_size = 3;
         params_b.committee_rotation_interval = 8;
         let colony_b_dir = tmp.path().join("colony_b");

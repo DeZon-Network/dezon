@@ -1,4 +1,4 @@
-use dezon_beta::{consensus::Node, ledger::local_fixture, rpc};
+use dezon::{consensus::Node, ledger::local_fixture, rpc};
 use serde_json::json;
 #[test]
 fn rpc_contract() -> anyhow::Result<()> {
@@ -12,7 +12,7 @@ fn rpc_contract() -> anyhow::Result<()> {
 
 #[test]
 fn persisted_lock_survives_timeout_and_restart() -> anyhow::Result<()> {
-    use dezon_beta::{ledger::Map, peers::Replica};
+    use dezon::{ledger::Map, peers::Replica};
     let (genesis, keys) = local_fixture("local")?;
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("1.chain");
@@ -44,7 +44,7 @@ fn persisted_lock_survives_timeout_and_restart() -> anyhow::Result<()> {
 
 #[test]
 fn reject_legacy_and_incompatible_peers() -> anyhow::Result<()> {
-    use dezon_beta::peers::peer_domain;
+    use dezon::peers::peer_domain;
     let (genesis, _) = local_fixture("local")?;
     let n = Node::new(genesis.clone())?;
     let mut net = rpc::query(&n, "core_getNetwork", &json!({}))?;
@@ -62,7 +62,7 @@ fn reject_legacy_and_incompatible_peers() -> anyhow::Result<()> {
 
 #[test]
 fn registration_and_packet_replay_through_replica_handlers() -> anyhow::Result<()> {
-    use dezon_beta::{
+    use dezon::{
         ledger::{Map, Tx, UNIT},
         peers::Replica,
     };
