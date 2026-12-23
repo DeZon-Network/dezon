@@ -1,0 +1,39 @@
+x-host: &host
+  image: dezon-pilot-lab:local
+  pull_policy: never
+  init: true
+  command: ["validator"]
+  stop_grace_period: 5s
+  mem_limit: 384m
+  pids_limit: 128
+  networks: [lab]
+services:
+  controller:
+    <<: *host
+    command: ["controller"]
+    volumes: [controller:/home/pilot]
+  v0:
+    <<: *host
+    volumes: [state0:/home/pilot]
+  v1:
+    <<: *host
+    volumes: [state1:/home/pilot]
+  v2:
+    <<: *host
+    volumes: [state2:/home/pilot]
+  v3:
+    <<: *host
+    volumes: [state3:/home/pilot]
+  v4:
+    <<: *host
+    volumes: [state4:/home/pilot]
+networks:
+  lab:
+    internal: true
+volumes:
+  controller:
+  state0:
+  state1:
+  state2:
+  state3:
+  state4:

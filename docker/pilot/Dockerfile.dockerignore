@@ -1,0 +1,17 @@
+**
+!Cargo.toml
+!Cargo.lock
+!crates/
+!crates/*/
+!crates/*/Cargo.toml
+!crates/*/src/
+!crates/*/src/**/*.rs
+!crates/*/src/*.rs
+!crates/*/build.rs
+!scripts/
+!scripts/beta_cluster.py
+!docker/
+!docker/pilot/
+!docker/pilot/*.sh
+!docker/pilot/*.py
+!target/aarch64-unknown-linux-gnu/debug/dezon-beta

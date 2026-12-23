@@ -1,5 +1,26 @@
 # Dezon — IoT-based Blockchain with Sovereign Sub-Chains
 
+## Colony DAG beta · release candidate
+
+Run `cargo run --locked -p dezon-beta -- demo`. The beta uses fresh test identities,
+a Core DAG and one DAG per Colony. Each Hive has one active gateway and inherits the
+Colony's PRIVATE, PUBLIC or PUBLISHED mode. H gateways buffer signed readings
+during outages and support automatic packet delivery with `--worker`. Restricted
+publishing stops after 60 seconds without a verified policy refresh, or sooner if the grant expires.
+No live network is enabled.
+
+HotStuff requires an explicit `--hotstuff` genesis. The earlier coordinator commands
+remain available for legacy fixtures. Keep these profiles separate and keep the peer
+port private.
+
+Choose a fresh managed genesis with `init DIR --quic`. Existing HotStuff fixtures
+keep their original protocol. A validator serves QUIC on its configured UDP
+socket and keeps operator RPC on loopback. The observer needs only public
+genesis and its own transport identity. The Hive build remains separate.
+
+## Legacy node and wallet
+
+
 Dezon is a practical **Proof-of-Stake L1 blockchain** built for IoT-based solutions, with **Colonies** — sovereign, independently secured sub-chains for hierarchical multi-chain architectures.
 
 > Built in pure Rust. P2P via `libp2p`, messaging via Cap'n Proto, BLS signatures via `blst`, chain state via RocksDB, HTTP API via axum.
@@ -122,7 +143,6 @@ Proposed → Rejected                    (creator cancels)
 ```
 dezon/
 ├── Cargo.toml              # Workspace root (members, shared deps)
-├── AGENTS.md               # Development guidelines
 ├── schemas/                # Cap'n Proto message definitions
 │   ├── types.capnp         # Hash, Address, PublicKey, Signature
 │   ├── blocks.capnp        # Block, BlockHeader, Transaction, MultisigPayload
@@ -139,7 +159,10 @@ dezon/
 │   ├── dezon-p2p/           # libp2p networking, Cap'n Proto codegen
 │   ├── dezon-api/           # HTTP API server (axum + tower)
 │   ├── dezon-node/          # Node binary: multi-chain runtime, P2P, CLI (clap)
-│   └── dezon-wallet/        # Wallet binary: HD wallet (BIP-39), keygen, staking, bridging, CLI
+│   ├── dezon-wallet/        # Wallet binary: HD wallet (BIP-39), keygen, staking, bridging, CLI
+│   ├── protocol/            # Beta ledger, proofs and access rules
+│   ├── beta/                # Beta validator, observer and CLI
+│   └── hive/                # Hive gateway for signed sensor readings
 └── README.md
 ```
 
@@ -632,7 +655,7 @@ cargo test -p dezon-api
 # Node: multi-chain runtime (6 tests)
 cargo test -p dezon-node
 
-# Lint + format (per AGENTS.md)
+# Lint + format
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt
 ```

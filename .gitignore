@@ -2,6 +2,20 @@ AGENTS.md
 target
 .DS_Store
 
+# Internal planning, specs and operator tooling
+docs/
+specs/
+.agents/
+.specify/
+examples/
+scripts/
+BETA_IMPLEMENTATION_PLAN.md
+Plan.md
+.idea/
+.zcode/
+.cursor/
+.vscode/
+
 tmp
 
 # Docker / local runtime state
@@ -11,3 +25,33 @@ data/
 .codegraph
 
 docs/prompts
+# Local keys and pilot state
+*.key
+*.pem
+*.sqlite*
+*.log
+.env.*
+!.env.example
+keys/
+*.chain
+*.vote
+*.proposal
+[0-9]*.lock
+
+# Pilot operator state and on-device reports
+__pycache__/
+*.pyc
+cluster.json
+deployment.json
+node-[0-4]/
+bench-results/
+
+# HotStuff signing state
+*.hs
+*.fence
+*.hs.tmp-*
+*.fence.tmp-*
+
+# Private QUIC identities
+*.p2p
+**/*.p2p

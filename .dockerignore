@@ -46,3 +46,29 @@ recipe.json
 
 # --- Misc local files ---
 *.log
+
+.agents/
+.specify/
+*.sqlite*
+*.pem
+*.chain
+*.vote
+*.proposal
+
+# Pilot operator state and on-device reports
+__pycache__/
+*.pyc
+cluster.json
+deployment.json
+node-[0-4]/
+bench-results/
+
+# HotStuff signing state
+*.hs
+*.fence
+*.hs.tmp-*
+*.fence.tmp-*
+
+# Private QUIC identities
+*.p2p
+**/*.p2p

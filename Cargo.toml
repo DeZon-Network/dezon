@@ -1,6 +1,9 @@
 [workspace]
 resolver = "2"
 members = [
+    "crates/protocol",
+    "crates/beta",
+    "crates/hive",
     "crates/core",
     "crates/colony",
     "crates/p2p",
@@ -16,6 +19,9 @@ license = "MIT OR Apache-2.0"
 description = "Dezon – Intelligence IOT-based blockchain with Colonies (sovereign sub-chains)"
 
 [workspace.dependencies]
+dezon-protocol = { path = "crates/protocol" }
+tsz = "=0.1.4"
+sqlx = { version = "0.8.6", default-features = false, features = ["sqlite", "runtime-tokio"] }
 # Internal crates
 dezon-core = { path = "crates/core" }
 dezon-colony = { path = "crates/colony" }
