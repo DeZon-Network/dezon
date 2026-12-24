@@ -1,11 +1,7 @@
 //! Accepted packet vertices are independent siblings. Merge within a Colony and time window.
-use crate::{
-    consensus::reduce_tips,
-    ledger::*,
-    storage::{Lease, DAY},
-};
+use crate::{consensus::reduce_tips, ledger::*, storage::DAY};
 use anyhow::{ensure, Context, Result};
-use dezon_protocol::{dag::Vertex, hash, packet::Commitment, Signed};
+use dezon_protocol::{dag::Vertex, hash, packet::Commitment};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -31,68 +27,19 @@ pub struct Charge {
 }
 
 impl State {
-    pub(crate) fn paid_packet(
-        &mut self,
-        tx: &Tx,
-        h: &Commitment,
-        worker: Option<&Signed<String>>,
-        lease: Option<&Lease>,
-    ) -> Result<String> {
-        let m = &h.message.meta;
+    fn charge(&mut self, colony: &str, hive: Option<&str>, fee: u128, cost: u128) -> Result<()> {
         let c = self
             .registry
             .entries
-            .get(&m.colony)
+            .get(colony)
             .context("unknown Colony")?;
-        let policy = c.policy(&m.hive)?;
-        ensure!(
-            policy.active && tx.body.signer == policy.operator,
-            "unauthorized H node"
-        );
-        let payer = c.payer.clone();
         let cap = amount(&c.cap)?;
-        let limits = c.limits.get(&m.hive).cloned();
-        let pk = hash(&(&m.colony, &m.hive, m.version, m.sequence))?;
-        let id = hash(h)?;
-        if let Some(w) = worker {
-            h.message.check(&policy)?;
-            h.verify("packet/v1")?;
-            ensure!(
-                h.key == policy.operator && !self.packet_ids.contains(&pk),
-                "duplicate or unsigned packet"
-            );
-            w.verify("worker/v1")?;
-            ensure!(w.message == id, "wrong W packet");
-            self.packet_ids.insert(pk);
-            self.packets.insert(
-                id.clone(),
-                StoredPacket {
-                    checkpoint: self.sequence,
-                    header: h.clone(),
-                    vertex: String::new(),
-                },
-            );
-        } else {
-            ensure!(
-                self.packets.contains_key(&id) && lease.is_some(),
-                "unknown packet"
-            );
-        }
-        let storage = match lease {
-            Some(l) => self.pay_storage(tx, h, l, &payer)?,
-            None => 0,
-        };
-        let cost = tx
-            .body
-            .op
-            .fee()
-            .checked_add(storage)
-            .context("cost overflow")?;
+        let limits = hive.and_then(|id| c.limits.get(id).cloned());
         let period = self.sequence / DAY;
-        let mut budgets = vec![(m.colony.clone(), cap)];
-        if let Some(limit) = limits {
-            ensure!(cost <= amount(&limit.per_packet)?, "packet budget");
-            budgets.push((format!("{}/{}", m.colony, m.hive), amount(&limit.per_day)?));
+        let mut budgets = vec![(colony.to_owned(), cap)];
+        if let (Some(id), Some(limit)) = (hive, limits) {
+            ensure!(fee <= amount(&limit.per_packet)?, "packet budget");
+            budgets.push((format!("{colony}/{id}"), amount(&limit.per_day)?));
         }
         for (scope, maximum) in budgets {
             let budget = self
@@ -108,6 +55,115 @@ impl State {
                 .context("spending overflow")?;
             ensure!(budget.spent <= maximum, "spending budget");
         }
+        Ok(())
+    }
+
+    fn admit(&mut self, colony: &str, h: &Commitment) -> Result<String> {
+        let m = &h.message.meta;
+        ensure!(m.colony == colony, "mixed Colony batch");
+        let policy = self.registry.lookup("colony_id", colony)?.policy(&m.hive)?;
+        ensure!(policy.active, "unauthorized H node");
+        h.message.check(&policy)?;
+        h.verify("packet/v1")?;
+        let pk = hash(&(&m.colony, &m.hive, m.version, m.sequence))?;
+        let id = hash(h)?;
+        ensure!(
+            h.key == policy.operator && !self.packet_ids.contains(&pk),
+            "duplicate or unsigned packet"
+        );
+        self.packet_ids.insert(pk);
+        self.packets.insert(
+            id.clone(),
+            StoredPacket {
+                checkpoint: self.sequence,
+                header: h.clone(),
+                vertex: String::new(),
+            },
+        );
+        Ok(id)
+    }
+
+    pub(crate) fn paid_batch(
+        &mut self,
+        tx: &Tx,
+        colony: &str,
+        packets: &[Commitment],
+        leases: &[Option<dezon_protocol::packet::Lease>],
+    ) -> Result<String> {
+        ensure!(
+            !packets.is_empty()
+                && packets.len() <= dezon_protocol::transaction::MAX_BATCH_PACKETS
+                && (leases.is_empty() || leases.len() == packets.len()),
+            "invalid batch"
+        );
+        let hive = packets[0].message.meta.hive.clone();
+        ensure!(
+            packets.iter().all(|h| h.message.meta.hive == hive),
+            "mixed Hive batch"
+        );
+        let payer = self
+            .registry
+            .entries
+            .get(colony)
+            .context("unknown Colony")?
+            .payer
+            .clone();
+        let mut ids = Vec::new();
+        let mut storage = 0u128;
+        for (i, h) in packets.iter().enumerate() {
+            let id = self.admit(colony, h)?;
+            if let Some(Some(lease)) = leases.get(i) {
+                storage = storage
+                    .checked_add(self.pay_storage(tx, h, lease, &payer)?)
+                    .context("storage overflow")?;
+            }
+            ids.push(id);
+        }
+        let cost = tx
+            .body
+            .op
+            .fee()
+            .checked_add(storage)
+            .context("cost overflow")?;
+        self.charge(colony, Some(&hive), tx.body.op.fee(), cost)?;
+        hash(&ids)
+    }
+
+    pub(crate) fn paid_packet(
+        &mut self,
+        tx: &Tx,
+        h: &Commitment,
+        lease: Option<&dezon_protocol::packet::Lease>,
+    ) -> Result<String> {
+        let m = &h.message.meta;
+        let policy = self
+            .registry
+            .lookup("colony_id", &m.colony)?
+            .policy(&m.hive)?;
+        ensure!(
+            policy.active && tx.body.signer == policy.operator,
+            "unauthorized H node"
+        );
+        let id = hash(h)?;
+        ensure!(
+            self.packets.contains_key(&id) && lease.is_some(),
+            "unknown packet"
+        );
+        let payer = self
+            .registry
+            .entries
+            .get(&m.colony)
+            .context("unknown Colony")?
+            .payer
+            .clone();
+        let storage = self.pay_storage(tx, h, lease.context("missing lease")?, &payer)?;
+        let cost = tx
+            .body
+            .op
+            .fee()
+            .checked_add(storage)
+            .context("cost overflow")?;
+        self.charge(&m.colony, Some(&m.hive), tx.body.op.fee(), cost)?;
         Ok(id)
     }
 

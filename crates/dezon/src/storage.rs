@@ -27,10 +27,14 @@ impl State {
     ) -> Result<u128> {
         receipt.verify("stored/v1")?;
         let t = &receipt.message;
-        ensure!(
-            tx.signatures.contains_key(payer),
-            "storage payer must approve receipt"
-        );
+        // A W-signed batch cannot carry the Colony payer key. The registered
+        // payer and daily cap still bound the charge. Direct leases stay signed.
+        if !matches!(tx.body.op, Op::SubmitBatch { .. }) {
+            ensure!(
+                tx.signatures.contains_key(payer),
+                "storage payer must approve receipt"
+            );
+        }
         ensure!(
             t.deadline >= self.sequence && t.packet == hash(h)? && t.bytes == h.message.size,
             "stale or foreign receipt"

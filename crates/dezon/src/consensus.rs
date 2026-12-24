@@ -199,10 +199,28 @@ impl Node {
             .core
             .apply(entries.values().map(|(v, _)| v.clone()).collect())?;
         let mut ordered = Vec::new();
+        let mut vertices = BTreeMap::new();
         for vertex in order {
             let (_, tx) = entries.remove(&vertex).context("missing transaction")?;
+            vertices.insert(tx.id()?, vertex);
+            ordered.push(tx);
+        }
+        // Same-signer wallet nonces must execute in order even if the DAG
+        // places a later nonce first. Other signers keep their DAG slots.
+        let mut slots = BTreeMap::<String, Vec<usize>>::new();
+        for (i, tx) in ordered.iter().enumerate() {
+            slots.entry(tx.body.signer.clone()).or_default().push(i);
+        }
+        for indexes in slots.values() {
+            let mut group: Vec<_> = indexes.iter().map(|&i| ordered[i].clone()).collect();
+            group.sort_by_key(|tx| tx.body.nonce);
+            for (slot, tx) in indexes.iter().zip(group) {
+                ordered[*slot] = tx;
+            }
+        }
+        for tx in &ordered {
             let mut staged = s.clone();
-            let outcome = staged.execute(&self.genesis, &tx, &proposer);
+            let outcome = staged.execute(&self.genesis, tx, &proposer);
             let accepted = outcome.is_ok();
             if accepted {
                 s = staged;
@@ -212,17 +230,17 @@ impl Node {
             } else {
                 0
             };
+            let id = tx.id()?;
             s.receipts.insert(
-                tx.id()?,
+                id.clone(),
                 Receipt {
                     sequence,
                     accepted,
                     result: outcome.unwrap_or_else(|e| e.to_string()),
                     fee: fee.to_string(),
-                    vertex,
+                    vertex: vertices.remove(&id).context("missing vertex")?,
                 },
             );
-            ordered.push(tx);
         }
         s.frame_packets(&proposer)?;
         ensure!(

@@ -1,4 +1,4 @@
-use dezon::{consensus::*, ledger::*};
+use dezon::{consensus::*, ledger::*, registry::*};
 use dezon_protocol::{generate, pos::public_key};
 #[test]
 fn quorum_replay_restart_and_atomic_conflicts() -> anyhow::Result<()> {
@@ -123,5 +123,147 @@ fn incompatible_database_and_wrong_domain_are_rejected() -> anyhow::Result<()> {
     let path = d.path().join("fresh");
     Node::open(g, &path)?;
     assert!(Node::open(local_fixture("local")?.0, &path).is_err());
+    Ok(())
+}
+
+#[test]
+fn worker_registration_batch_fee_and_exit() -> anyhow::Result<()> {
+    use dezon_protocol::{
+        hash,
+        packet::{Packet, Reading, Sample},
+        pos, Signed,
+    };
+    let (g, keys) = local_fixture("local")?;
+    let mut n = Node::new(g)?;
+    let worker = pos::public_key(&keys[7])?;
+    let reg = Tx::signed(
+        &n.state,
+        &keys[7],
+        Op::RegisterWorker {
+            amount: UNIT.to_string(),
+        },
+    )?;
+    let id = reg.id()?;
+    n.local_step(&keys, vec![reg])?;
+    assert!(n.state.receipts[&id].accepted);
+    assert_eq!(n.state.workers[&worker].start, 10);
+    assert!(n.state.active_workers().is_empty());
+    while n.state.sequence < 10 {
+        n.local_step(&keys, vec![])?;
+    }
+    assert_eq!(n.state.active_workers(), vec![worker.clone()]);
+    let owner = pos::public_key(&keys[0])?;
+    let colony = Tx::signed(
+        &n.state,
+        &keys[0],
+        Op::RegisterColony(Registration {
+            salt: "aa".repeat(32),
+            mode: dezon_protocol::policy::AccessMode::Public,
+            first: HiveSpec {
+                limits: None,
+                id: "north".into(),
+                owner: owner.clone(),
+                operator: owner.clone(),
+            },
+            payer: owner.clone(),
+            cap: UNIT.to_string(),
+        }),
+    )?;
+    let cid_tx = colony.id()?;
+    n.local_step(&keys, vec![colony])?;
+    let cid = n.state.receipts[&cid_tx].result.clone();
+    let policy = n.state.registry.entries[&cid].policy("north")?;
+    let reading = Signed::new(
+        &keys[0],
+        "reading/v1",
+        Reading {
+            domain: policy.domain.clone(),
+            colony: cid.clone(),
+            hive: "north".into(),
+            version: 1,
+            sequence: 1,
+            timestamp: 1,
+            topic: "t".into(),
+            sample: Sample::Number(1.0),
+        },
+    )?;
+    let packet = Packet::pack(&policy, &keys[0], 1, vec![reading], 1, None)?.header;
+    let before = n.state.balance(&owner);
+    let batch = Tx::signed(
+        &n.state,
+        &keys[7],
+        Op::SubmitBatch {
+            colony: cid.clone(),
+            packets: vec![packet.clone(), packet.clone()],
+            leases: vec![None, None],
+        },
+    )?;
+    let bad = batch.id()?;
+    n.local_step(&keys, vec![batch])?;
+    assert!(!n.state.receipts[&bad].accepted);
+    let batch = Tx::signed(
+        &n.state,
+        &keys[7],
+        Op::SubmitBatch {
+            colony: cid.clone(),
+            packets: vec![packet.clone()],
+            leases: vec![None],
+        },
+    )?;
+    let ok = batch.id()?;
+    n.local_step(&keys, vec![batch])?;
+    assert!(
+        n.state.receipts[&ok].accepted,
+        "{}",
+        n.state.receipts[&ok].result
+    );
+    assert_eq!(n.state.spending[&cid].spent, 100 * MICRO);
+    assert!(before > n.state.balance(&owner));
+    assert!(n.state.packets.contains_key(&hash(&packet)?));
+    let dup = Tx::signed(
+        &n.state,
+        &keys[7],
+        Op::SubmitBatch {
+            colony: cid.clone(),
+            packets: vec![packet.clone()],
+            leases: vec![None],
+        },
+    )?;
+    let dup_id = dup.id()?;
+    n.local_step(&keys, vec![dup])?;
+    assert!(!n.state.receipts[&dup_id].accepted);
+    let mut huge = Vec::new();
+    for sequence in 2..=18 {
+        let reading = Signed::new(
+            &keys[0],
+            "reading/v1",
+            Reading {
+                domain: policy.domain.clone(),
+                colony: cid.clone(),
+                hive: "north".into(),
+                version: 1,
+                sequence,
+                timestamp: sequence,
+                topic: "t".into(),
+                sample: Sample::Number(1.0),
+            },
+        )?;
+        huge.push(Packet::pack(&policy, &keys[0], sequence, vec![reading], 1, None)?.header);
+    }
+    let over = Tx::signed(
+        &n.state,
+        &keys[7],
+        Op::SubmitBatch {
+            colony: cid,
+            packets: huge,
+            leases: vec![],
+        },
+    )?;
+    let over_id = over.id()?;
+    n.local_step(&keys, vec![over])?;
+    assert!(!n.state.receipts[&over_id].accepted);
+    n.local_step(&keys, vec![Tx::signed(&n.state, &keys[7], Op::ExitWorker)?])?;
+    assert!(n.state.workers[&worker].exit.is_some());
+    assert_eq!(n.state.supply()?, n.genesis.supply()?);
     Ok(())
 }

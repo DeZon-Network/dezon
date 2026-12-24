@@ -142,15 +142,49 @@ async fn packet_trial(use_quic: bool) -> Result<()> {
             }
         }
     }
+    let worker = Tx::signed(
+        &observer.state,
+        &keys[7],
+        Op::RegisterWorker {
+            amount: UNIT.to_string(),
+        },
+    )?;
+    call(&urls[0], "core_sendTransaction", &json!(worker)).await?;
+    while observer.state.sequence < 10
+        || !observer
+            .state
+            .active_workers()
+            .contains(&pos::public_key(&keys[7])?)
+    {
+        ensure!(setup.elapsed().as_secs() < 90, "worker activation stalled");
+        sleep(Duration::from_millis(250)).await;
+        collect(&mut observer, &urls[0]).await?;
+    }
     let secret = dezon_protocol::generate();
     let mut pending = Vec::new();
     let mut samples = [vec![], vec![], vec![]];
     let start = Instant::now();
     for seq in 1..=140_u64 {
         if seq <= 100 {
+            while !pending.is_empty() {
+                collect(&mut observer, &urls[0]).await?;
+                pending.retain(|(i, id, t): &(usize, String, Instant)| {
+                    if let Some(r) = observer.state.receipts.get(id) {
+                        assert!(r.accepted, "{}", r.result);
+                        samples[*i].push(t.elapsed().as_millis());
+                        false
+                    } else {
+                        true
+                    }
+                });
+                if !pending.is_empty() {
+                    sleep(Duration::from_millis(100)).await;
+                }
+            }
+            collect(&mut observer, &urls[0]).await?;
             for i in 0..3 {
-                let cid = &observer.state.receipts[&registrations[i]].result;
-                let policy = observer.state.registry.entries[cid].policy("north")?;
+                let cid = observer.state.receipts[&registrations[i]].result.clone();
+                let policy = observer.state.registry.entries[&cid].policy("north")?;
                 let readings = (0..10)
                     .map(|j| {
                         Signed::new(
@@ -179,21 +213,36 @@ async fn packet_trial(use_quic: bool) -> Result<()> {
                 )?
                 .header;
                 let sealed = Instant::now();
-                let worker = serde_json::from_value(
-                    call(&urls[4], "worker_submitPacket", &json!(packet)).await?,
-                )?;
+                collect(&mut observer, &urls[0]).await?;
                 let tx = Tx::signed(
                     &observer.state,
-                    &keys[i],
-                    Op::SubmitPacket {
-                        packet,
-                        worker,
-                        lease: None,
+                    &keys[7],
+                    Op::SubmitBatch {
+                        colony: cid.clone(),
+                        packets: vec![packet],
+                        leases: vec![None],
                     },
                 )?;
-                let url = &urls[(seq as usize + i) % 5];
-                call(url, "core_sendTransaction", &json!(tx)).await?;
+                call(&urls[0], "core_sendTransaction", &json!(tx)).await?;
                 pending.push((i, tx.id()?, sealed));
+                let wait = Instant::now();
+                while !pending.is_empty() {
+                    ensure!(wait.elapsed().as_secs() < 20, "batch finality stalled");
+                    collect(&mut observer, &urls[0]).await?;
+                    pending.retain(|(mode, id, t): &(usize, String, Instant)| {
+                        if let Some(r) = observer.state.receipts.get(id) {
+                            assert!(r.accepted, "{}", r.result);
+                            samples[*mode].push(t.elapsed().as_millis());
+                            false
+                        } else {
+                            true
+                        }
+                    });
+                    if !pending.is_empty() {
+                        sleep(Duration::from_millis(100)).await;
+                    }
+                }
+                collect(&mut observer, &urls[0]).await?;
             }
         }
         collect(&mut observer, &urls[0]).await?;

@@ -221,6 +221,13 @@ fn committee_handoffs_and_scoped_proofs() -> Result<()> {
             )?);
         }
         if height == 3 {
+            txs.push(Tx::signed(
+                &n.state,
+                &k[7],
+                Op::RegisterWorker {
+                    amount: UNIT.to_string(),
+                },
+            )?);
             for (i, mode) in ["private", "public", "published"].iter().enumerate() {
                 let pk = pos::public_key(&k[i])?;
                 let op = serde_json::from_value(
@@ -232,7 +239,7 @@ fn committee_handoffs_and_scoped_proofs() -> Result<()> {
                 txs.push(tx);
             }
         }
-        if height == 4 || height == 21 {
+        if height == 11 || height == 21 {
             for (i, id) in colonies.iter().enumerate() {
                 let cid = n.state.receipts[id].result.clone();
                 let policy = n.state.registry.entries[&cid].policy("north")?;
@@ -259,17 +266,20 @@ fn committee_handoffs_and_scoped_proofs() -> Result<()> {
                     (i == 0).then_some((&private_key, [height as u8; 12])),
                 )?
                 .header;
-                let worker = Signed::new(&k[4], "worker/v1", hash(&packet)?)?;
-                packets.push((cid, hash(&packet)?));
-                txs.push(Tx::signed(
+                packets.push((cid.clone(), hash(&packet)?));
+                let mut tx = Tx::signed(
                     &n.state,
-                    &k[i],
-                    Op::SubmitPacket {
-                        packet,
-                        worker,
-                        lease: None,
+                    &k[7],
+                    Op::SubmitBatch {
+                        colony: cid,
+                        packets: vec![packet],
+                        leases: vec![None],
                     },
-                )?);
+                )?;
+                tx.body.nonce = n.state.nonce(&pos::public_key(&k[7])?) + i as u64;
+                tx.signatures.clear();
+                tx.cosign(&k[7])?;
+                txs.push(tx);
             }
         }
         let cp = certified(&n, &k, txs)?;

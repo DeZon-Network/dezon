@@ -83,32 +83,6 @@ impl Replica {
                 Ok(net)
             }
             "core_sendTransaction" => self.submit(serde_json::from_value(p.clone())?),
-            "worker_submitPacket" => {
-                let h: dezon_protocol::packet::Commitment = serde_json::from_value(p.clone())?;
-                let m = &h.message.meta;
-                let policy = self
-                    .node
-                    .state
-                    .registry
-                    .lookup("colony_id", &m.colony)?
-                    .policy(&m.hive)?;
-                h.verify("packet/v1")?;
-                h.message.check(&policy)?;
-                ensure!(
-                    policy.operator == h.key
-                        && self
-                            .node
-                            .genesis
-                            .workers
-                            .contains(&pos::public_key(&self.key)?),
-                    "unauthorized worker or operator"
-                );
-                Ok(json!(dezon_protocol::Signed::new(
-                    &self.key,
-                    "worker/v1",
-                    hash(&h)?
-                )?))
-            }
             "peer_locked" => {
                 let file = self.path.with_extension("vote");
                 if file.try_exists()? {

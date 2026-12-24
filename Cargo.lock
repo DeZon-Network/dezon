@@ -905,6 +905,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "dezon"
+version = "0.2.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "axum",
+ "bincode",
+ "clap",
+ "dezon-protocol",
+ "futures",
+ "hex",
+ "libp2p",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "dezon-api"
 version = "0.2.0"
 dependencies = [
@@ -922,25 +943,6 @@ dependencies = [
  "tracing",
  "utoipa",
  "utoipa-swagger-ui",
-]
-
-[[package]]
-name = "dezon"
-version = "0.2.0"
-dependencies = [
- "anyhow",
- "async-trait",
- "axum",
- "clap",
- "dezon-protocol",
- "futures",
- "hex",
- "libp2p",
- "reqwest",
- "serde",
- "serde_json",
- "tempfile",
- "tokio",
 ]
 
 [[package]]

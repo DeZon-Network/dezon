@@ -9,3 +9,4 @@ pub mod quic;
 pub mod registry;
 pub mod rpc;
 pub mod storage;
+pub mod worker;

@@ -3,13 +3,17 @@ use crate::{
     bytes, hash,
     packet::{Commitment, Lease},
     policy::AccessMode,
-    pos, Domain, Secret, Signed,
+    pos, Domain, Secret,
 };
 use anyhow::{ensure, Context, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 pub const UNIT: u128 = 1_000_000_000_000_000_000;
 pub const MICRO: u128 = UNIT / 1_000_000;
+/// One Core transaction carries at most this many H-signed headers.
+pub const MAX_BATCH_PACKETS: usize = 16;
+/// Serialized `SubmitBatch` transactions must stay under the 64 KiB gossip cap.
+pub const MAX_BATCH_BYTES: usize = 48 * 1024;
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Limits {
@@ -37,11 +41,15 @@ pub struct Registration {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub enum Op {
-    SubmitPacket {
-        packet: Commitment,
-        worker: Signed<String>,
-        lease: Option<Lease>,
+    SubmitBatch {
+        colony: String,
+        packets: Vec<Commitment>,
+        leases: Vec<Option<Lease>>,
     },
+    RegisterWorker {
+        amount: String,
+    },
+    ExitWorker,
     LeasePacket {
         packet: Commitment,
         lease: Lease,
@@ -80,17 +88,17 @@ pub enum Op {
 }
 impl Op {
     pub fn nonce(&self, wallet: u64) -> u64 {
-        match self {
-            Self::SubmitPacket { packet, .. } => packet.message.meta.sequence,
-            _ => wallet,
-        }
+        wallet
     }
     pub fn fee(&self) -> u128 {
         (match self {
-            Self::SubmitPacket { .. } | Self::LeasePacket { .. } => 100,
+            Self::SubmitBatch { .. } | Self::LeasePacket { .. } => 100,
             Self::Transfer { .. } => 1000,
             Self::MultisigTransfer { .. } => 2000,
-            Self::Deposit { .. } | Self::Withdraw => 5000,
+            Self::Deposit { .. }
+            | Self::Withdraw
+            | Self::RegisterWorker { .. }
+            | Self::ExitWorker => 5000,
             Self::RegisterColony(_) => 1_000_000,
             Self::AddHive { .. } | Self::UpdateColony { .. } | Self::UpdateHive { .. } => 10000,
         }) * MICRO

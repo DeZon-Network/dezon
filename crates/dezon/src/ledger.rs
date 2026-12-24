@@ -27,7 +27,6 @@ pub struct Genesis {
     pub treasury: BTreeSet<String>,
     pub threshold: usize,
     pub seats: usize,
-    pub workers: BTreeSet<String>,
 }
 pub fn amount(v: &str) -> Result<u128> {
     let n = v.parse::<u128>()?;
@@ -99,7 +98,6 @@ impl Genesis {
             .keys()
             .chain(self.validators.keys())
             .chain(&self.treasury)
-            .chain(&self.workers)
         {
             pos::parse_key(k)?;
         }
@@ -117,7 +115,7 @@ pub fn local_fixture(network: &str) -> Result<(Genesis, Vec<Secret>)> {
         matches!(network, "local" | "dezon-testnet-1" | "dezon-rehearsal-1"),
         "live genesis disabled"
     );
-    let keys: Vec<_> = (0..7).map(|_| generate()).collect();
+    let keys: Vec<_> = (0..8).map(|_| generate()).collect();
     let p = keys
         .iter()
         .map(pos::public_key)
@@ -134,10 +132,9 @@ pub fn local_fixture(network: &str) -> Result<(Genesis, Vec<Secret>)> {
             .iter()
             .map(|k| (k.clone(), (10 * UNIT).to_string()))
             .collect(),
-        treasury: p.iter().cloned().collect(),
+        treasury: p[..7].iter().cloned().collect(),
         threshold: 5,
         seats: 5,
-        workers: BTreeSet::from([p[4].clone()]),
     };
     Ok((g, keys))
 }
@@ -168,6 +165,7 @@ pub struct State {
     pub leases: Map<Retention>,
     pub spending: Map<Charge>,
     pub packet_ids: BTreeSet<String>,
+    pub workers: Map<Stake>,
     pub domain: Domain,
     pub sequence: u64,
     pub balances: Map<u128>,
@@ -189,6 +187,7 @@ impl State {
             leases: Map::new(),
             spending: Map::new(),
             packet_ids: BTreeSet::new(),
+            workers: Map::new(),
             seed: domain.genesis.clone(),
             domain,
             core,
@@ -228,7 +227,20 @@ impl State {
             .balances
             .values()
             .copied()
-            .chain(self.stakes.values().map(|b| b.value)))
+            .chain(self.stakes.values().map(|b| b.value))
+            .chain(self.workers.values().map(|b| b.value)))
+    }
+    pub fn active_workers(&self) -> Vec<String> {
+        self.workers
+            .iter()
+            .filter(|(_, b)| b.start <= self.sequence && b.exit.is_none_or(|e| e > self.sequence))
+            .map(|(k, _)| k.clone())
+            .collect()
+    }
+    fn worker_active(&self, key: &str) -> bool {
+        self.workers
+            .get(key)
+            .is_some_and(|b| b.start <= self.sequence && b.exit.is_none_or(|e| e > self.sequence))
     }
     pub fn committee(&self, seats: usize) -> Result<Committee> {
         let active = self
@@ -284,6 +296,22 @@ impl State {
             )?;
             self.fees(Op::Withdraw.fee(), proposer, None)?;
         }
+        let released: Vec<_> = self
+            .workers
+            .iter()
+            .filter(|(_, b)| b.exit.is_some_and(|e| sequence.saturating_sub(e) >= 1000))
+            .map(|(k, _)| k.clone())
+            .collect();
+        for k in released {
+            let bond = self.workers.remove(&k).context("unknown worker")?;
+            self.credit(
+                &k,
+                bond.value
+                    .checked_sub(Op::ExitWorker.fee())
+                    .context("exit fee")?,
+            )?;
+            self.fees(Op::ExitWorker.fee(), proposer, None)?;
+        }
         Ok(())
     }
     pub(crate) fn execute(&mut self, g: &Genesis, tx: &Tx, proposer: &str) -> Result<String> {
@@ -307,15 +335,20 @@ impl State {
             );
             payer = "treasury";
         }
-        let nonce_owner = payer.to_owned();
+        let mut nonce_owner = payer.to_owned();
         let mut w = None;
-        if let Op::SubmitPacket { packet, worker, .. } = &b.op {
-            ensure!(g.workers.contains(&worker.key), "unknown W node");
-            w = Some(worker.key.as_str());
+        if let Op::SubmitBatch { colony, .. } = &b.op {
+            ensure!(self.worker_active(k), "inactive W node");
+            ensure!(
+                serde_json::to_vec(tx)?.len() <= dezon_protocol::transaction::MAX_BATCH_BYTES,
+                "batch too large"
+            );
+            w = Some(k.as_str());
+            nonce_owner = k.clone();
             payer = &self
                 .registry
                 .entries
-                .get(&packet.message.meta.colony)
+                .get(colony)
                 .context("unknown Colony")?
                 .payer;
         } else if let Op::LeasePacket { packet, .. } = &b.op {
@@ -332,7 +365,7 @@ impl State {
             "incorrect nonce"
         );
         let fee = b.op.fee();
-        if !matches!(b.op, Op::Withdraw) {
+        if !matches!(b.op, Op::Withdraw | Op::ExitWorker) {
             self.debit(&fee_payer, fee)?;
         }
         let next = (self.sequence / EPOCH + 1)
@@ -344,13 +377,41 @@ impl State {
             Ok(())
         };
         match &b.op {
-            Op::SubmitPacket {
-                packet,
-                worker,
-                lease,
-            } => result = self.paid_packet(tx, packet, Some(worker), lease.as_ref())?,
+            Op::SubmitBatch {
+                colony,
+                packets,
+                leases,
+            } => result = self.paid_batch(tx, colony, packets, leases)?,
             Op::LeasePacket { packet, lease } => {
-                result = self.paid_packet(tx, packet, None, Some(lease))?
+                result = self.paid_packet(tx, packet, Some(lease))?
+            }
+            Op::RegisterWorker { amount: v } => {
+                let value = amount(v)?;
+                ensure!(
+                    value >= UNIT && !self.workers.contains_key(k),
+                    "invalid worker stake"
+                );
+                self.debit(k, value)?;
+                self.workers.insert(
+                    k.clone(),
+                    Stake {
+                        value,
+                        start: next,
+                        exit: None,
+                    },
+                );
+            }
+            Op::ExitWorker => {
+                let bond = self.workers.get_mut(k).context("no worker stake")?;
+                ensure!(
+                    bond.start <= self.sequence && bond.exit.is_none(),
+                    "inactive worker"
+                );
+                bond.exit = Some(next);
+                result = next
+                    .checked_add(1000)
+                    .context("unlock overflow")?
+                    .to_string();
             }
             Op::Transfer { to, amount: v } | Op::MultisigTransfer { to, amount: v } => {
                 if to != "treasury" {
@@ -458,15 +519,13 @@ impl State {
                 c.update(k, hive, *version, operator, *active)?;
             }
         }
-        if !matches!(b.op, Op::Withdraw) {
+        if !matches!(b.op, Op::Withdraw | Op::ExitWorker) {
             self.fees(fee, proposer, w)?;
         }
-        if !matches!(b.op, Op::SubmitPacket { .. }) {
-            self.nonces.insert(
-                nonce_owner,
-                b.nonce.checked_add(1).context("nonce overflow")?,
-            );
-        }
+        self.nonces.insert(
+            nonce_owner,
+            b.nonce.checked_add(1).context("nonce overflow")?,
+        );
         Ok(result)
     }
 }

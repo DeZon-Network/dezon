@@ -5,7 +5,8 @@
 Run `cargo run --locked -p dezon -- demo`. This release uses fresh test identities,
 a Core DAG and one DAG per Colony. Each Hive has one active gateway and inherits the
 Colony's PRIVATE, PUBLIC or PUBLISHED mode. H gateways buffer signed readings
-during outages and support automatic packet delivery with `--worker`. Restricted
+during outages and support automatic packet delivery with `--worker`. A staked
+W node accepts signed packet headers and submits one Colony batch to Core. Restricted
 publishing stops after 60 seconds without a verified policy refresh, or sooner if the grant expires.
 No live network is enabled.
 

@@ -1,5 +1,22 @@
 use dezon::{consensus::Node, ledger::*, registry::*, storage::*};
 use dezon_protocol::{hash, packet::*, policy::AccessMode, pos, Signed};
+
+fn activate_worker(n: &mut Node, keys: &[dezon_protocol::Secret]) -> anyhow::Result<()> {
+    n.local_step(
+        keys,
+        vec![Tx::signed(
+            &n.state,
+            &keys[7],
+            Op::RegisterWorker {
+                amount: UNIT.to_string(),
+            },
+        )?],
+    )?;
+    while n.state.sequence < 10 {
+        n.local_step(keys, vec![])?;
+    }
+    Ok(())
+}
 #[test]
 fn fee_vectors() -> anyhow::Result<()> {
     let lease = quote(96 * 1024, 30)?;
@@ -20,8 +37,8 @@ fn fee_vectors() -> anyhow::Result<()> {
 fn paid_copy_and_unique_commitment() -> anyhow::Result<()> {
     let (g, keys) = local_fixture("local")?;
     let mut n = Node::new(g)?;
+    activate_worker(&mut n, &keys)?;
     let op = pos::public_key(&keys[0])?;
-    let worker = pos::public_key(&keys[4])?;
     let provider = pos::public_key(&keys[6])?;
     let tx = Tx::signed(
         &n.state,
@@ -62,17 +79,15 @@ fn paid_copy_and_unique_commitment() -> anyhow::Result<()> {
     )?;
     let packet = Packet::pack(&p, &keys[0], 1, vec![reading], 1, None)?;
     let h = packet.header.clone();
-    let stamp = Signed::new(&keys[4], "worker/v1", hash(&h)?)?;
-    assert_eq!(stamp.key, worker);
     let terms = Terms::new(&h, 30, 100, 1)?;
     let lease = Signed::new(&keys[6], "stored/v1", terms)?;
     let before = n.state.balance(&provider);
-    let action = Op::SubmitPacket {
-        packet: h.clone(),
-        worker: stamp,
-        lease: Some(lease.clone()),
+    let action = Op::SubmitBatch {
+        colony: cid.clone(),
+        packets: vec![h.clone()],
+        leases: vec![Some(lease.clone())],
     };
-    let t = Tx::signed(&n.state, &keys[0], action.clone())?;
+    let t = Tx::signed(&n.state, &keys[7], action.clone())?;
     let tid = t.id()?;
     n.local_step(&keys, vec![t])?;
     assert!(
@@ -81,6 +96,7 @@ fn paid_copy_and_unique_commitment() -> anyhow::Result<()> {
         n.state.receipts[&tid]
     );
     assert_eq!(n.state.balance(&provider) - before, 130 * MICRO);
+    assert_eq!(n.state.spending[&cid].spent, 230 * MICRO);
     assert_eq!(n.state.registry.entries[&cid].graph.vertices.len(), 3);
     assert_eq!(n.state.frames.len(), 1);
     let t = Tx::signed(
@@ -121,6 +137,7 @@ fn two_hives_merge_and_late_correction() -> anyhow::Result<()> {
     use dezon::frames::FrameProof;
     let (g, keys) = local_fixture("local")?;
     let mut node = Node::new(g)?;
+    activate_worker(&mut node, &keys)?;
     let owner = pos::public_key(&keys[0])?;
     let hive = |i: usize| HiveSpec {
         limits: None,
@@ -169,21 +186,29 @@ fn two_hives_merge_and_late_correction() -> anyhow::Result<()> {
             },
         )?;
         let packet = Packet::pack(&p, &keys[i], window, vec![r], window, None)?.header;
-        let worker = Signed::new(&keys[4], "worker/v1", hash(&packet)?)?;
         Tx::signed(
             s,
-            &keys[i],
-            Op::SubmitPacket {
-                packet,
-                worker,
-                lease: None,
+            &keys[7],
+            Op::SubmitBatch {
+                colony: colony.clone(),
+                packets: vec![packet],
+                leases: vec![None],
             },
         )
     };
     let a = submit(&node.state, 0, 9)?;
-    let id = a.id()?;
-    node.local_step(&keys, vec![a, submit(&node.state, 1, 9)?])?;
-    let pid = node.state.receipts[&id].result.clone();
+    let mut b = submit(&node.state, 1, 9)?;
+    b.body.nonce = a.body.nonce + 1;
+    b.signatures.clear();
+    b.cosign(&keys[7])?;
+    node.local_step(&keys, vec![a, b])?;
+    let pid = node
+        .state
+        .packets
+        .iter()
+        .find(|(_, p)| p.header.message.meta.hive == "site0")
+        .map(|(id, _)| id.clone())
+        .unwrap();
     let proof = FrameProof::build(&node.state, &pid)?;
     let h = node.history.last().unwrap().header.clone();
     proof.verify(&pid, &colony, &h.registry_root)?;

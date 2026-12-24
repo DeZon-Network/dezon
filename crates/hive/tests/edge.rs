@@ -203,14 +203,17 @@ async fn offline_grant_expiry_and_signed_retry() -> anyhow::Result<()> {
     let digest = &h.message.digest;
     assert_eq!(edge.status(&receipt).await?.as_ref(), Some(digest));
     assert_eq!(edge.stage(digest).await?, "sealed");
-    let wrong = Signed::new(&worker, "worker/v1", "other".to_string())?;
+    let wrong = Signed::new(&worker, "ingest/v1", "other".to_string())?;
     assert!(edge.prepare_delivery(&h, wrong, None, 7).await.is_err());
     assert!(edge.delivery(&h).await?.is_none());
-    let ok = Signed::new(&worker, "worker/v1", dezon_protocol::hash(&h)?)?;
-    let tx = edge.prepare_delivery(&h, ok, None, 7).await?;
+    let ok = Signed::new(&worker, "ingest/v1", dezon_protocol::hash(&h)?)?;
+    let receipt = edge.prepare_delivery(&h, ok, None, 7).await?;
     drop(edge);
     let mut edge = Edge::open(&path, p, sk, None).await?;
-    assert_eq!(edge.delivery(&h).await?.unwrap().id()?, tx.id()?);
+    assert_eq!(
+        edge.delivery(&h).await?.unwrap().signature,
+        receipt.signature
+    );
     edge.proposed(digest).await?;
     assert_eq!(edge.stage(digest).await?, "proposed");
     edge.finalized(digest, 109).await?;

@@ -27,6 +27,10 @@ pub fn query(n: &Node, method: &str, p: &Value) -> Result<Value> {
             let v = s.stakes.get(param("key")?).context("unknown stake")?;
             json!({"amount":v.value.to_string(),"start":v.start,"exit":v.exit,"unlock":v.exit.map(|e|e+1000)})
         }
+        "core_getWorker" => {
+            let v = s.workers.get(param("key")?).context("unknown worker")?;
+            json!({"amount":v.value.to_string(),"start":v.start,"exit":v.exit,"unlock":v.exit.map(|e|e+1000),"active":s.active_workers().iter().any(|k| k == param("key").unwrap_or_default())})
+        }
         "core_estimateFee" => json!(serde_json::from_value::<Op>(p["op"].clone())?
             .fee()
             .to_string()),
@@ -80,7 +84,7 @@ pub fn query(n: &Node, method: &str, p: &Value) -> Result<Value> {
         }
         "core_getDelivery" => {
             let stored = s.packets.get(param("packet")?);
-            json!({"domain":s.domain,"sequence":s.sequence,"workers":n.genesis.workers,"header":stored.map(|record| &record.header)})
+            json!({"domain":s.domain,"sequence":s.sequence,"workers":s.active_workers(),"header":stored.map(|record| &record.header)})
         }
         "core_getPacket" => json!(s
             .packets

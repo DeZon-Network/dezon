@@ -37,6 +37,13 @@ enum Command {
         #[arg(long)]
         quic: bool,
     },
+    /// Run a staked ingestion worker on the loopback interface.
+    Worker {
+        key: PathBuf,
+        db: PathBuf,
+        core: String,
+        port: u16,
+    },
     /// Run a validator on the loopback interface.
     Serve {
         dir: PathBuf,
@@ -266,6 +273,15 @@ async fn main() -> Result<()> {
             hotstuff,
             quic,
         } => init(&dir, &network, hotstuff, quic)?,
+        Command::Worker {
+            key,
+            db,
+            core,
+            port,
+        } => {
+            dezon::worker::serve(secret(&key)?, &db, core, port).await?;
+            return Ok(());
+        }
         Command::Observe {
             dir,
             port,

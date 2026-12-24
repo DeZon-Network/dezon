@@ -1,6 +1,5 @@
 //! Single active gateway. SQLite commits precede local acknowledgements.
 use anyhow::{ensure, Context, Result};
-use dezon_protocol::transaction::{Op, Tx};
 use dezon_protocol::{bytes, codec, hash, packet::*, policy::*, pos, Secret, Signed};
 use rand::RngCore;
 use sqlx::{
@@ -149,18 +148,18 @@ impl Edge {
         Ok(())
     }
 
-    /// Keep a signed attempt across restarts and lost replies. No keys are stored here.
+    /// Keep a W receipt across restarts and lost replies. No keys are stored here.
     pub async fn prepare_delivery(
         &mut self,
         h: &Commitment,
         worker: Signed<String>,
         lease: Option<Lease>,
         height: u64,
-    ) -> Result<Tx> {
+    ) -> Result<Signed<String>> {
         h.verify("packet/v1")?;
         h.message.check(&self.policy)?;
         ensure!(h.key == self.policy.operator, "operator mismatch");
-        worker.verify("worker/v1")?;
+        worker.verify("ingest/v1")?;
         let id = hash(h)?;
         ensure!(worker.message == id, "wrong packet from worker");
         if let Some(l) = &lease {
@@ -172,40 +171,23 @@ impl Edge {
                 "wrong storage terms"
             );
         }
-        let tx = Tx::at(
-            &self.policy.domain,
-            height,
-            0,
-            &self.operator,
-            Op::SubmitPacket {
-                packet: h.clone(),
-                worker,
-                lease,
-            },
-        )?;
         sqlx::query("INSERT OR REPLACE INTO delivery(digest,signed) VALUES(?,?)")
             .bind(&h.message.digest)
-            .bind(bytes(&tx)?)
+            .bind(bytes(&worker)?)
             .execute(&mut self.db)
             .await?;
-        Ok(tx)
+        Ok(worker)
     }
-    pub async fn delivery(&mut self, h: &Commitment) -> Result<Option<Tx>> {
+    pub async fn delivery(&mut self, h: &Commitment) -> Result<Option<Signed<String>>> {
         let raw: Option<Vec<u8>> = sqlx::query_scalar("SELECT signed FROM delivery WHERE digest=?")
             .bind(&h.message.digest)
             .fetch_optional(&mut self.db)
             .await?;
         let Some(raw) = raw else { return Ok(None) };
-        let tx: Tx = bincode::deserialize(&raw)?;
-        tx.authenticate(&self.policy.domain)?;
-        let Op::SubmitPacket { packet, .. } = &tx.body.op else {
-            anyhow::bail!("unexpected operation")
-        };
-        ensure!(
-            tx.body.signer == self.policy.operator && hash(packet)? == hash(h)?,
-            "wrong delivery"
-        );
-        Ok(Some(tx))
+        let receipt: Signed<String> = bincode::deserialize(&raw)?;
+        receipt.verify("ingest/v1")?;
+        ensure!(receipt.message == hash(h)?, "wrong delivery");
+        Ok(Some(receipt))
     }
     pub async fn rejected(&mut self, digest: &str) -> Result<()> {
         sqlx::query("DELETE FROM delivery WHERE digest=?")

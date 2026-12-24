@@ -1,9 +1,6 @@
 //! Single-flight delivery. Local SQLite transactions never span a worker or storage request.
 use super::*;
-use dezon_protocol::{
-    pos,
-    transaction::{Op, Tx},
-};
+use dezon_protocol::{packet::Commitment, pos};
 
 #[derive(Clone, Debug, Default, clap::Args)]
 pub struct Forward {
@@ -28,6 +25,22 @@ pub fn loopback(url: &str) -> bool {
         .is_some_and(|p| p > 0)
 }
 
+fn order(workers: &[String], packet: &str) -> Vec<String> {
+    if workers.is_empty() {
+        return Vec::new();
+    }
+    let start = packet
+        .as_bytes()
+        .iter()
+        .fold(0usize, |n, b| n.wrapping_mul(33).wrapping_add(*b as usize))
+        % workers.len();
+    workers[start..]
+        .iter()
+        .chain(&workers[..start])
+        .cloned()
+        .collect()
+}
+
 impl Forward {
     pub fn validate(&self) -> Result<()> {
         ensure!(
@@ -49,11 +62,19 @@ impl Forward {
         &self,
         client: &reqwest::Client,
         packet: &Commitment,
+        lease: Option<&Lease>,
         workers: &Value,
     ) -> Result<Signed<String>> {
         let id = hash(packet)?;
-        for url in &self.worker {
-            let Ok(v) = rpc(client, url, "worker_submitPacket", json!(packet)).await else {
+        for url in order(&self.worker, &id) {
+            let Ok(v) = rpc(
+                client,
+                &url,
+                "worker_submitPacket",
+                json!({"header": packet, "lease": lease}),
+            )
+            .await
+            else {
                 continue;
             };
             let Ok(w) = from_value::<Signed<String>>(v) else {
@@ -63,7 +84,7 @@ impl Forward {
                 && workers
                     .as_array()
                     .is_some_and(|keys| keys.iter().any(|k| k == &w.key))
-                && w.verify("worker/v1").is_ok()
+                && w.verify("ingest/v1").is_ok()
             {
                 return Ok(w);
             }
@@ -116,18 +137,6 @@ impl Forward {
         );
         Ok(Some(receipt))
     }
-
-    fn validate_retry(&self, tx: &Tx) -> Result<()> {
-        let Op::SubmitPacket { lease, .. } = &tx.body.op else {
-            bail!("unexpected operation")
-        };
-        ensure!(
-            lease.as_ref().map(|l| &l.key) == self.provider_key.as_ref()
-                && lease.as_ref().map(|l| l.message.days) == self.days,
-            "pending delivery has different storage terms"
-        );
-        Ok(())
-    }
 }
 
 pub async fn rpc(
@@ -155,7 +164,7 @@ pub async fn rpc(
 }
 
 pub async fn tick(state: &Arc<Mutex<Server>>, cfg: &Forward) -> Result<()> {
-    let (client, core, policy, packet, mut attempt) = {
+    let (client, core, policy, packet) = {
         let mut server = state.lock().await;
         let (live, offline) = server.refresh(false).await?;
         let current = !offline && live == server.pinned && live.active;
@@ -168,14 +177,7 @@ pub async fn tick(state: &Arc<Mutex<Server>>, cfg: &Forward) -> Result<()> {
         let Some(packet) = edge.outbox().await? else {
             return Ok(());
         };
-        let attempt = edge.delivery(&packet.header).await?;
-        (
-            server.client.clone(),
-            server.core.clone(),
-            live,
-            packet,
-            attempt,
-        )
+        (server.client.clone(), server.core.clone(), live, packet)
     };
     let h = &packet.header;
     let id = hash(h)?;
@@ -194,35 +196,16 @@ pub async fn tick(state: &Arc<Mutex<Server>>, cfg: &Forward) -> Result<()> {
     h.message.check(&policy)?;
     ensure!(policy.operator == h.key, "stale gateway operator");
     let height = status["sequence"].as_u64().context("missing height")?;
-    if attempt.as_ref().is_some_and(|t| t.body.expiry <= height) {
-        attempt = None;
-    }
-    let tx = match attempt {
-        Some(tx) => {
-            cfg.validate_retry(&tx)?;
-            tx
-        }
-        None => {
-            let worker = cfg.attest(&client, h, &status["workers"]).await?;
-            let lease = cfg.upload(&client, &packet, height).await?;
-            let mut s = state.lock().await;
-            let (live, _) = s.refresh(false).await?;
-            ensure!(
-                live == policy && live == s.pinned && live.active,
-                "stale policy"
-            );
-            s.edge()?.prepare_delivery(h, worker, lease, height).await?
-        }
-    };
-    let result = rpc(&client, &core, "core_sendTransaction", json!(tx)).await?;
-    ensure!(result["id"] == tx.id()?, "unexpected transaction response");
-    if result["receipt"]["accepted"] == false {
-        state.lock().await.edge()?.rejected(digest).await?;
-        bail!("transaction rejected, retain packet for next attempt")
-    }
+    let lease = cfg.upload(&client, &packet, height).await?;
+    let worker = cfg
+        .attest(&client, h, lease.as_ref(), &status["workers"])
+        .await?;
+    let mut s = state.lock().await;
+    let (live, _) = s.refresh(false).await?;
     ensure!(
-        result["status"] == "pending" || result["receipt"]["accepted"] == true,
-        "missing transaction status"
+        live == policy && live == s.pinned && live.active,
+        "stale policy"
     );
-    state.lock().await.edge()?.proposed(digest).await
+    s.edge()?.prepare_delivery(h, worker, lease, height).await?;
+    s.edge()?.proposed(digest).await
 }

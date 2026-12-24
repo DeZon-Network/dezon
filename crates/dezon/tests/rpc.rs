@@ -99,6 +99,19 @@ fn registration_and_packet_replay_through_replica_handlers() -> anyhow::Result<(
         };
         let tx = Tx::signed(&r.node.state, &keys[0], op)?;
         let cid = settle(&mut r, tx)?;
+        let worker = Tx::signed(
+            &r.node.state,
+            &keys[7],
+            dezon::ledger::Op::RegisterWorker {
+                amount: UNIT.to_string(),
+            },
+        )?;
+        settle(&mut r, worker)?;
+        while r.node.state.sequence < 10 {
+            let mut c = r.node.prepare(vec![], 0)?;
+            c.certify(&keys[..5])?;
+            r.handle("peer_commit", &json!(c))?;
+        }
         let policy = serde_json::from_value(r.handle(
             "colony_getHive",
             &json!({"colony_id":cid,"hive_id":"north"}),
@@ -119,13 +132,12 @@ fn registration_and_packet_replay_through_replica_handlers() -> anyhow::Result<(
                 },
             )?;
             let packet = Packet::pack(&policy, &keys[0], sequence, vec![reading], 1, None)?.header;
-            let worker = r.handle("worker_submitPacket", &json!(packet))?;
-            let op = serde_json::from_value(
-                json!({"SubmitPacket":{"packet":packet,"worker":worker,"lease":null}}),
-            )?;
-            let t = Tx::signed(&r.node.state, &keys[0], op)?;
-            assert_eq!(t.body.nonce, sequence);
-            let id = settle(&mut r, t)?;
+            let id = dezon_protocol::hash(&packet)?;
+            let op = serde_json::from_value(json!({"SubmitBatch":{
+                "colony":cid,"packets":[packet],"leases":[null]
+            }}))?;
+            let t = Tx::signed(&r.node.state, &keys[7], op)?;
+            settle(&mut r, t)?;
             assert_eq!(
                 r.handle("colony_getProof", &json!({"packet":id}))?["proof"]["packet"]["payload"],
                 id
