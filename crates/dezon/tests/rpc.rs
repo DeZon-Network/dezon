@@ -11,34 +11,31 @@ fn rpc_contract() -> anyhow::Result<()> {
 }
 
 #[test]
-fn persisted_lock_survives_timeout_and_restart() -> anyhow::Result<()> {
+fn replica_rejects_legacy_peer_methods() -> anyhow::Result<()> {
     use dezon::{ledger::Map, peers::Replica};
     let (genesis, keys) = local_fixture("local")?;
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("1.chain");
-    let start = || -> anyhow::Result<Replica> {
-        Ok(Replica {
-            node: Node::open(genesis.clone(), &path)?,
-            path: path.clone(),
-            key: keys[1],
-            pending: Map::new(),
-        })
+    let mut r = Replica {
+        node: Node::open(genesis, &path)?,
+        path,
+        key: keys[1],
+        pending: Map::new(),
     };
-    let mut r = start()?;
-    let mut proposal = r.node.prepare(vec![], 0)?;
-    proposal.certify(&keys[..5])?;
-    proposal.prevotes.clear();
-    proposal.precommits.clear();
-    r.handle("peer_prevote", &json!(proposal))?;
-    drop(r);
-    let mut r = start()?;
-    assert_eq!(r.handle("peer_locked", &json!({}))?, json!(proposal));
-    let mut conflict = r.node.prepare(vec![], 1)?;
-    conflict.certify(&keys[..5])?;
-    assert!(r.handle("peer_prevote", &json!(conflict)).is_err());
-    proposal.certify(&keys[..5])?;
-    r.handle("peer_commit", &json!(proposal))?;
-    assert!(r.handle("peer_locked", &json!({}))?.is_null());
+    for method in [
+        "peer_propose",
+        "peer_prevote",
+        "peer_precommit",
+        "peer_commit",
+        "peer_pending",
+        "peer_locked",
+    ] {
+        assert!(r
+            .handle(method, &json!({}))
+            .unwrap_err()
+            .to_string()
+            .contains("disabled"));
+    }
     Ok(())
 }
 
@@ -88,10 +85,12 @@ fn registration_and_packet_replay_through_replica_handlers() -> anyhow::Result<(
         let settle = |r: &mut Replica, tx: Tx| -> anyhow::Result<String> {
             let v = json!(tx);
             let id = r.handle("core_sendTransaction", &v)?["id"].clone();
-            let pending = r.handle("peer_pending", &json!({}))?;
-            let mut c = r.node.prepare(serde_json::from_value(pending)?, 0)?;
+            let pending = r.pending.values().cloned().collect();
+            let mut c = r.node.prepare(pending, 0)?;
             c.certify(&keys[..5])?;
-            r.handle("peer_commit", &json!(c))?;
+            r.node.commit(c, Some(&r.path))?;
+            r.pending
+                .retain(|txid, _| !r.node.state.receipts.contains_key(txid));
             let receipt = r.handle("core_getReceipt", &json!({"id":id}))?;
             assert_eq!(receipt["accepted"], true);
             assert_eq!(r.handle("core_sendTransaction", &v)?["receipt"], receipt);
@@ -110,7 +109,7 @@ fn registration_and_packet_replay_through_replica_handlers() -> anyhow::Result<(
         while r.node.state.sequence < 10 {
             let mut c = r.node.prepare(vec![], 0)?;
             c.certify(&keys[..5])?;
-            r.handle("peer_commit", &json!(c))?;
+            r.node.commit(c, Some(&r.path))?;
         }
         let policy = serde_json::from_value(r.handle(
             "colony_getHive",

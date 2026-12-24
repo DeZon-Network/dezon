@@ -1,4 +1,4 @@
-//! Loopback JSON-RPC endpoint. Only peer_commit can install a certified state transition.
+//! Loopback JSON-RPC endpoint. Certified state advances only through HotStuff finality.
 use crate::{consensus::Node, ledger::Op, peers::Replica, registry::Colony};
 use anyhow::{bail, Context, Result};
 use axum::{
@@ -35,7 +35,6 @@ pub fn query(n: &Node, method: &str, p: &Value) -> Result<Value> {
             .fee()
             .to_string()),
         "core_getCertifiedHeader" => {
-            anyhow::ensure!(n.genesis.hotstuff, "HotStuff required");
             let seq = p["sequence"].as_u64().unwrap_or(s.sequence);
             let cp = n
                 .history

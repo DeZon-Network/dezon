@@ -10,13 +10,9 @@ W node accepts signed packet headers and submits one Colony batch to Core. Restr
 publishing stops after 60 seconds without a verified policy refresh, or sooner if the grant expires.
 No live network is enabled.
 
-HotStuff requires an explicit `--hotstuff` genesis. The earlier coordinator commands
-remain available for legacy fixtures. Keep these profiles separate and keep the peer
-port private.
-
-Choose a fresh managed genesis with `init DIR --quic`. Existing HotStuff fixtures
-keep their original protocol. A validator serves QUIC on its configured UDP
-socket and keeps operator RPC on loopback. The observer needs only public
+New networks always use QUIC HotStuff. `init DIR` writes genesis, validator
+journals and transport identities. `run DIR INDEX PORT --quic-bind ADDR` starts
+a validator. Operator RPC stays on loopback. The observer needs only public
 genesis and its own transport identity. The Hive build remains separate.
 
 ## Legacy node and wallet

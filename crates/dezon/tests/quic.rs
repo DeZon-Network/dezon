@@ -35,7 +35,7 @@ impl Lab {
             Command::new(BIN)
                 .arg("init")
                 .arg(&path)
-                .args(["--quic", "--network", "dezon-testnet-1"])
+                .args(["--network", "dezon-testnet-1"])
                 .stdout(Stdio::null())
                 .status()?
                 .success(),
@@ -81,7 +81,7 @@ impl Lab {
             }
             cmd.arg("observe").arg(path);
         } else {
-            cmd.arg("serve").arg(self.path()).arg(i.to_string());
+            cmd.arg("run").arg(self.path()).arg(i.to_string());
         }
         cmd.arg(self.tcp[i].to_string())
             .arg("--quic-bind")

@@ -2,7 +2,6 @@
 use crate::ledger::*;
 use anyhow::{ensure, Context, Result};
 use dezon_protocol::{
-    bytes,
     dag::{Dag, Vertex, MAX_VERTICES},
     hash,
     pos::{self, Committee},
@@ -45,36 +44,19 @@ pub struct Checkpoint {
 impl Checkpoint {
     /// Local harness only. A proposer cannot derive votes from the header alone.
     pub fn certify(&mut self, keys: &[Secret]) -> Result<()> {
-        let body = bytes(&self.header)?;
         for sk in keys {
             let pk = pos::public_key(sk)?;
             if pk == self.header.proposer {
-                self.proposal = pos::sign(sk, "proposal/v1", &body)?;
+                self.proposal =
+                    crate::hotstuff::endorse(sk, &self.header, 0, crate::hotstuff::PROPOSE)?;
             }
-            self.prevotes
-                .insert(pk.clone(), pos::sign(sk, pos::PREVOTE, &body)?);
-            self.precommits
-                .insert(pk, pos::sign(sk, pos::PRECOMMIT, &body)?);
-        }
-        Ok(())
-    }
-    pub fn verify_proposal(&self) -> Result<()> {
-        pos::verify(
-            &self.header.proposer,
-            "proposal/v1",
-            &bytes(&self.header)?,
-            &self.proposal,
-        )
-    }
-    pub fn verify_prevotes(&self, committee: &Committee) -> Result<()> {
-        ensure!(
-            self.prevotes.len() > 2 * committee.len() / 3 && self.prevotes.len() <= committee.len(),
-            "prevote quorum"
-        );
-        let subject = bytes(&self.header)?;
-        for (k, v) in &self.prevotes {
-            ensure!(committee.contains_key(k), "not a validator");
-            pos::verify(k, pos::PREVOTE, &subject, v)?;
+            let ballot = self.finality.get_or_insert_with(Default::default);
+            for (i, phase) in crate::hotstuff::PHASES.iter().enumerate() {
+                ballot.votes[i].insert(
+                    pk.clone(),
+                    crate::hotstuff::endorse(sk, &self.header, 0, phase)?,
+                );
+            }
         }
         Ok(())
     }
@@ -147,11 +129,7 @@ impl Node {
             .context("checkpoint overflow")?;
         let previous = self.previous()?;
         let committee = self.committee()?;
-        let proposer = if self.genesis.hotstuff {
-            crate::hotstuff::leader(&committee, &previous, sequence, round)?
-        } else {
-            pos::proposer(&committee, &bytes(&(&previous, sequence, round))?)?
-        };
+        let proposer = crate::hotstuff::leader(&committee, &previous, sequence, round)?;
         let mut s = self.state.clone();
         s.advance(sequence, &proposer)?;
         if sequence.is_multiple_of(EPOCH) {
@@ -258,11 +236,7 @@ impl Node {
             registry_root: s.registry_root()?,
             state_root: s.root()?,
             payload_root: hash(&ordered)?,
-            next_committee: if self.genesis.hotstuff {
-                Some(hash(&s.committee(5)?)?)
-            } else {
-                None
-            },
+            next_committee: Some(hash(&s.committee(5)?)?),
         };
         Ok((header, s, ordered))
     }
@@ -276,14 +250,7 @@ impl Node {
     }
     pub fn commit(&mut self, c: Checkpoint, path: Option<&Path>) -> Result<()> {
         let committee = self.committee()?;
-        if self.genesis.hotstuff {
-            crate::hotstuff::verify_decision(&c, &committee)?;
-        } else {
-            ensure!(c.finality.is_none(), "unexpected HotStuff proof");
-            c.verify_proposal()?;
-            c.verify_prevotes(&committee)?;
-            pos::verify_certificate(&committee, &bytes(&c.header)?, &c.precommits)?;
-        }
+        crate::hotstuff::verify_decision(&c, &committee)?;
         let next = self.evaluate(&c)?;
         if let Some(p) = path {
             let mut history: Vec<_> = self.history.iter().collect();

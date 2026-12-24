@@ -953,7 +953,7 @@ mod tests {
         assert!(create_identity(&path).is_err());
         let (mut g, keys) = crate::ledger::local_fixture("local")?;
         let old = g.domain()?;
-        g.hotstuff = true;
+        g.transport.clear();
         for (i, key) in keys.iter().enumerate() {
             g.transport.insert(
                 dezon_protocol::pos::public_key(key)?,

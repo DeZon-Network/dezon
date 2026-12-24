@@ -1,26 +1,14 @@
-//! Read-only pull transport for an isolated five-seat pilot network.
-//! No network request is awaited while the replica is locked.
+//! Shared HotStuff driver used by the QUIC validator transport.
 use crate::{
     consensus::*,
     hotstuff::*,
     ledger::*,
     peers::Replica,
-    rpc::{self, Shared, Status},
 };
 use anyhow::{ensure, Context, Result};
-use axum::{
-    extract::{Path, State},
-    routing::get,
-    Json, Router,
-};
 use dezon_protocol::hash;
 use serde::{Deserialize, Serialize};
-use std::{
-    net::SocketAddr,
-    sync::{Arc, Mutex},
-    time::{Duration, Instant},
-};
-use tokio::{net::TcpListener, task::JoinSet};
+use std::time::{Duration, Instant};
 
 #[derive(Serialize, Deserialize)]
 pub(crate) struct Observation {
@@ -29,7 +17,6 @@ pub(crate) struct Observation {
     pub(crate) snapshot: Option<Snapshot>,
     pub(crate) pending: Vec<Tx>,
 }
-type Published = Arc<Mutex<Option<Snapshot>>>;
 
 const LIMIT: usize = 256 * 1024;
 fn bounded<'a>(txs: impl Iterator<Item = &'a Tx>) -> Vec<Tx> {
@@ -45,38 +32,6 @@ fn bounded<'a>(txs: impl Iterator<Item = &'a Tx>) -> Vec<Tx> {
         })
         .cloned()
         .collect()
-}
-async fn observe(
-    State((shared, published)): State<(Shared, Published)>,
-    Path(sequence): Path<u64>,
-) -> Json<Observation> {
-    let r = shared.lock().expect("replica");
-    let history = &r.node.history;
-    Json(Observation {
-        domain: r.node.state.domain.clone(),
-        decision: history
-            .get(sequence.saturating_sub(1) as usize)
-            .or_else(|| history.last())
-            .cloned(),
-        snapshot: published.lock().expect("snapshot").clone(),
-        pending: bounded(r.pending.values()),
-    })
-}
-async fn fetch(client: reqwest::Client, url: String, height: u64) -> Result<Observation> {
-    let mut response = client
-        .get(format!("{url}/state/{height}"))
-        .send()
-        .await?
-        .error_for_status()?;
-    let mut body = Vec::new();
-    while let Some(chunk) = response.chunk().await? {
-        ensure!(
-            body.len() + chunk.len() <= 2 * 1024 * 1024,
-            "oversized peer message"
-        );
-        body.extend_from_slice(&chunk);
-    }
-    Ok(serde_json::from_slice(&body)?)
 }
 pub(crate) struct Driver {
     pub(crate) journal: Journal,
@@ -210,62 +165,4 @@ impl Driver {
             "awaiting proposal or votes"
         })
     }
-}
-
-pub async fn serve(
-    r: Replica,
-    listener: TcpListener,
-    bind: SocketAddr,
-    peers: Vec<String>,
-) -> Result<()> {
-    ensure!((4..=16).contains(&peers.len()), "configure peer URLs");
-    let mut driver = Driver::load(&r)?;
-    let status: Status = Arc::new(Mutex::new(driver.journal.status(&r.node, "starting")?));
-    let published: Published = Arc::new(Mutex::new(None));
-    let shared = Arc::new(Mutex::new(r));
-    let routes = Router::new()
-        .route("/state/:sequence", get(observe))
-        .with_state((shared.clone(), published.clone()));
-    let mesh = TcpListener::bind(bind).await?;
-    let http = rpc::shared_router(shared.clone(), status.clone());
-    let run = async {
-        let client = reqwest::Client::builder()
-            .no_proxy()
-            .redirect(reqwest::redirect::Policy::none())
-            .timeout(Duration::from_millis(450))
-            .build()?;
-        loop {
-            let height = shared.lock().expect("replica").node.state.sequence + 1;
-            let mut calls = JoinSet::new();
-            for url in &peers {
-                calls.spawn(fetch(client.clone(), url.clone(), height));
-            }
-            let mut inputs = Vec::new();
-            while let Some(reply) = calls.join_next().await {
-                if let Ok(Ok(o)) = reply {
-                    inputs.push(o);
-                }
-            }
-            {
-                let mut r = shared.lock().expect("replica");
-                let reason = driver.tick(&mut r, inputs)?;
-                *published.lock().expect("snapshot") =
-                    if driver.journal.height() == r.node.state.sequence + 1 {
-                        driver.journal.snapshot.clone()
-                    } else {
-                        None
-                    };
-                *status.lock().expect("status") = driver.journal.status(&r.node, reason)?;
-            }
-            tokio::time::sleep(Duration::from_millis(160)).await;
-        }
-        #[allow(unreachable_code)]
-        Ok::<(), anyhow::Error>(())
-    };
-    tokio::select! {
-       result=axum::serve(mesh,routes)=>result?,
-       result=axum::serve(listener,http)=>result?,
-       result=run=>result?,
-    }
-    Ok(())
 }

@@ -4,9 +4,8 @@ use clap::{Parser, Subcommand};
 use dezon::{
     consensus::Node,
     ledger::*,
-    peers::{call, peer_domain, step, sync, Replica},
+    peers::{call, peer_domain, Replica},
     registry::*,
-    rpc,
 };
 use dezon_protocol::{
     policy::{AccessMode, Action, Policy},
@@ -31,11 +30,6 @@ enum Command {
         dir: PathBuf,
         #[arg(long, default_value = "local")]
         network: String,
-        #[arg(long)]
-        hotstuff: bool,
-        /// New managed HotStuff network with QUIC only.
-        #[arg(long)]
-        quic: bool,
     },
     /// Run a staked ingestion worker on the loopback interface.
     Worker {
@@ -45,18 +39,14 @@ enum Command {
         port: u16,
     },
     /// Run a validator on the loopback interface.
-    Serve {
+    Run {
         dir: PathBuf,
         index: usize,
         port: u16,
         #[arg(long)]
-        mesh_bind: Option<std::net::SocketAddr>,
-        #[arg(long)]
-        quic_bind: Option<std::net::SocketAddr>,
+        quic_bind: std::net::SocketAddr,
         #[arg(long = "seed")]
         seeds: Vec<String>,
-        #[arg(long = "peer")]
-        peers: Vec<String>,
     },
     /// Replay and serve certified history with a transport identity only.
     Observe {
@@ -66,24 +56,6 @@ enum Command {
         quic_bind: std::net::SocketAddr,
         #[arg(long = "seed", required = true)]
         seeds: Vec<String>,
-    },
-    /// Gather signed votes and submit the certificate to each replica.
-    Step {
-        #[arg(long, default_value_t = 0)]
-        round: u64,
-        #[arg(required = true)]
-        peers: Vec<String>,
-    },
-    /// Repeatedly drive the local committee and retry interrupted rounds.
-    Drive {
-        #[arg(long, default_value_t = 5)]
-        interval: u64,
-        #[arg(required = true)]
-        peers: Vec<String>,
-    },
-    Sync {
-        from: String,
-        to: String,
     },
     Call {
         url: String,
@@ -141,16 +113,13 @@ fn genesis(dir: &Path) -> Result<Genesis> {
     g.validate()?;
     Ok(g)
 }
-fn init(dir: &Path, network: &str, hotstuff: bool, quic: bool) -> Result<Value> {
+fn init(dir: &Path, network: &str) -> Result<Value> {
     let (mut g, keys) = local_fixture(network)?;
-    let hotstuff = hotstuff || quic;
-    g.hotstuff = hotstuff;
     fs::create_dir(dir)?;
-    if quic {
-        for (i, k) in keys.iter().enumerate() {
-            let peer = dezon::quic::create_identity(&dir.join(format!("{i}.p2p")))?;
-            g.transport.insert(pos::public_key(k)?, peer.to_string());
-        }
+    g.transport.clear();
+    for (i, k) in keys.iter().enumerate() {
+        let peer = dezon::quic::create_identity(&dir.join(format!("{i}.p2p")))?;
+        g.transport.insert(pos::public_key(k)?, peer.to_string());
     }
     let node = Node::new(g.clone())?;
     let mut pubkeys = Vec::new();
@@ -164,9 +133,7 @@ fn init(dir: &Path, network: &str, hotstuff: bool, quic: bool) -> Result<Value> 
         }
         opts.open(dir.join(format!("{i}.key")))?
             .write_all(hex::encode(k).as_bytes())?;
-        if hotstuff {
-            dezon::hotstuff::Journal::new(&node, k)?.install(&dir.join(format!("{i}.chain")), k)?;
-        }
+        dezon::hotstuff::Journal::new(&node, k)?.install(&dir.join(format!("{i}.chain")), k)?;
         pubkeys.push(pos::public_key(k)?);
     }
     fs::write(dir.join("genesis.json"), serde_json::to_vec_pretty(&g)?)?;
@@ -267,12 +234,7 @@ async fn wallet(dir: &Path, url: &str, index: usize, op: Op, cosign: Vec<usize>)
 async fn main() -> Result<()> {
     let out = match Cli::parse().command {
         Command::Demo => demo()?,
-        Command::Init {
-            dir,
-            network,
-            hotstuff,
-            quic,
-        } => init(&dir, &network, hotstuff, quic)?,
+        Command::Init { dir, network } => init(&dir, &network)?,
         Command::Worker {
             key,
             db,
@@ -292,14 +254,12 @@ async fn main() -> Result<()> {
             dezon::quic::observe(genesis(&dir)?, &dir, listener, quic_bind, seeds).await?;
             return Ok(());
         }
-        Command::Serve {
+        Command::Run {
             dir,
             index,
             port,
-            mesh_bind,
             quic_bind,
             mut seeds,
-            peers,
         } => {
             let sk = key(&dir, index)?;
             let guard = File::options()
@@ -317,59 +277,12 @@ async fn main() -> Result<()> {
                 path,
                 pending: Map::new(),
             };
-            if let Some(bind) = quic_bind {
-                ensure!(mesh_bind.is_none() && peers.is_empty(), "mixed transports");
-                if seeds.is_empty() {
-                    seeds = serde_json::from_slice(&fs::read(dir.join("seeds.json"))?)?;
-                }
-                let transport = dezon::quic::identity(&dir.join(format!("{index}.p2p")))?;
-                dezon::quic::serve(replica, transport, listener, bind, seeds).await?;
-                return Ok(());
+            if seeds.is_empty() {
+                seeds = serde_json::from_slice(&fs::read(dir.join("seeds.json"))?)?;
             }
-            ensure!(
-                replica.node.genesis.transport.is_empty() && seeds.is_empty(),
-                "QUIC listener required"
-            );
-            if replica.node.genesis.hotstuff {
-                dezon::mesh::serve(
-                    replica,
-                    listener,
-                    mesh_bind.context("missing mesh bind")?,
-                    peers,
-                )
-                .await?;
-            } else {
-                ensure!(
-                    mesh_bind.is_none() && peers.is_empty(),
-                    "mesh requires HotStuff genesis"
-                );
-                axum::serve(listener, rpc::router(replica)).await?;
-            }
+            let transport = dezon::quic::identity(&dir.join(format!("{index}.p2p")))?;
+            dezon::quic::serve(replica, transport, listener, quic_bind, seeds).await?;
             return Ok(());
-        }
-        Command::Step { peers, round } => step(&peers, round).await?,
-        Command::Drive { peers, interval } => {
-            ensure!((1..=3600).contains(&interval), "invalid interval");
-            let mut round = 0;
-            let mut timer = tokio::time::interval(std::time::Duration::from_secs(interval));
-            timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-            loop {
-                timer.tick().await;
-                match step(&peers, round).await {
-                    Ok(r) => {
-                        println!("{r}");
-                        round = 0;
-                    }
-                    Err(e) => {
-                        eprintln!("round {round}: {e}");
-                        round = round.checked_add(1).context("round overflow")?;
-                    }
-                }
-            }
-        }
-        Command::Sync { from, to } => {
-            sync(&from, &to).await?;
-            json!("synced")
         }
         Command::Call {
             url,

@@ -2,8 +2,7 @@ use anyhow::Result;
 use dezon::{consensus::*, hotstuff::*, ledger::*};
 use dezon_protocol::{pos, Secret};
 fn fixture() -> Result<(Node, Vec<Secret>)> {
-    let (mut g, keys) = local_fixture("dezon-testnet-1")?;
-    g.hotstuff = true;
+    let (g, keys) = local_fixture("dezon-testnet-1")?;
     Ok((Node::new(g)?, keys))
 }
 fn certified(n: &Node, keys: &[Secret], txs: Vec<Tx>) -> Result<Checkpoint> {
@@ -400,8 +399,7 @@ fn each_seat_can_fail_during_each_phase() -> Result<()> {
 #[test]
 fn hundred_heights_per_profile() -> Result<()> {
     for network in ["dezon-testnet-1", "dezon-rehearsal-1"] {
-        let (mut g, k) = local_fixture(network)?;
-        g.hotstuff = true;
+        let (g, k) = local_fixture(network)?;
         let mut nodes = (0..5)
             .map(|_| Node::new(g.clone()))
             .collect::<Result<Vec<_>>>()?;
@@ -518,13 +516,8 @@ fn protocol_is_pinned_before_voting_or_replay() -> Result<()> {
     let (n, k) = fixture()?;
     let mut old = n.genesis.clone();
     old.hotstuff = false;
-    let mut legacy = Node::new(old)?;
+    assert!(Node::new(old).is_err());
     let mut hs = Node::new(n.genesis.clone())?;
-    assert_ne!(legacy.state.domain, hs.state.domain);
-    let mut cp = legacy.prepare(vec![], 0)?;
-    cp.certify(&k[..5])?;
-    legacy.commit(cp.clone(), None)?;
-    assert!(hs.commit(cp, None).is_err());
     let mut cp = certified(&hs, &k, vec![])?;
     let mut other = Node::new(hs.genesis.clone())?;
     hs.commit(cp.clone(), None)?;

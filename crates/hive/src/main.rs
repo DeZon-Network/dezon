@@ -49,7 +49,7 @@ enum Command {
         key: PathBuf,
         reading: String,
     },
-    Serve {
+    Run {
         #[command(flatten)]
         forward: Forward,
         /// SQLite database limit in MiB. Allow additional room for the write-ahead log.
@@ -326,7 +326,7 @@ async fn main() -> Result<()> {
             );
             return Ok(());
         }
-        Command::Serve {
+        Command::Run {
             forward,
             journal_mib,
             policy,

@@ -61,30 +61,26 @@ impl Genesis {
                 && self.threshold <= self.treasury.len(),
             "invalid genesis"
         );
-        if !self.transport.is_empty() {
+        ensure!(self.hotstuff, "HotStuff required");
+        ensure!(
+            self.seats == 5 && self.network != "dezon-mainnet-1",
+            "HotStuff pilot only"
+        );
+        ensure!(
+            self.transport.len() <= 16
+                && self
+                    .validators
+                    .keys()
+                    .all(|k| self.transport.contains_key(k)),
+            "QUIC registration missing"
+        );
+        let mut ids = BTreeSet::new();
+        for (pk, id) in &self.transport {
+            pos::parse_key(pk)?;
+            let peer = id.parse::<libp2p::PeerId>()?;
             ensure!(
-                self.hotstuff
-                    && self.transport.len() <= 16
-                    && self
-                        .validators
-                        .keys()
-                        .all(|k| self.transport.contains_key(k)),
-                "QUIC registration missing"
-            );
-            let mut ids = BTreeSet::new();
-            for (pk, id) in &self.transport {
-                pos::parse_key(pk)?;
-                let peer = id.parse::<libp2p::PeerId>()?;
-                ensure!(
-                    peer.to_string() == *id && ids.insert(peer),
-                    "duplicate or invalid peer"
-                );
-            }
-        }
-        if self.hotstuff {
-            ensure!(
-                self.seats == 5 && self.network != "dezon-mainnet-1",
-                "HotStuff pilot only"
+                peer.to_string() == *id && ids.insert(peer),
+                "duplicate or invalid peer"
             );
         }
         if self.network != "local" {
@@ -120,8 +116,8 @@ pub fn local_fixture(network: &str) -> Result<(Genesis, Vec<Secret>)> {
         .iter()
         .map(pos::public_key)
         .collect::<Result<Vec<_>>>()?;
-    let g = Genesis {
-        hotstuff: false,
+    let mut g = Genesis {
+        hotstuff: true,
         transport: Map::new(),
         network: network.into(),
         balances: p
@@ -136,6 +132,10 @@ pub fn local_fixture(network: &str) -> Result<(Genesis, Vec<Secret>)> {
         threshold: 5,
         seats: 5,
     };
+    for k in &p {
+        g.transport
+            .insert(k.clone(), libp2p::PeerId::random().to_string());
+    }
     Ok((g, keys))
 }
 

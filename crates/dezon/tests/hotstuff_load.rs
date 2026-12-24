@@ -4,8 +4,8 @@ use dezon::{
     consensus::Node,
     hotstuff::Journal,
     ledger::*,
-    mesh,
     peers::{call, Replica},
+    quic,
 };
 use dezon_protocol::{
     packet::{Packet, Reading, Sample},
@@ -34,45 +34,37 @@ async fn collect(node: &mut Node, url: &str) -> Result<()> {
 #[tokio::test(flavor = "multi_thread", worker_threads = 6)]
 #[ignore = "runs over 100 seconds and binds ten loopback ports"]
 async fn sealed_packet_latency() -> Result<()> {
-    packet_trial(false).await
+    packet_trial().await
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 6)]
 #[ignore = "timed local QUIC workload"]
 async fn quic_packet_latency() -> Result<()> {
-    packet_trial(true).await
+    packet_trial().await
 }
 
-async fn packet_trial(use_quic: bool) -> Result<()> {
-    use dezon::quic;
+async fn packet_trial() -> Result<()> {
     let (mut g, keys) = local_fixture("dezon-testnet-1")?;
-    g.hotstuff = true;
     let dir = tempfile::tempdir()?;
     let mut peers = Vec::new();
     let mut udp = vec![];
-    if use_quic {
-        for (i, sk) in keys.iter().take(5).enumerate() {
-            let id = quic::create_identity(&dir.path().join(format!("{i}.p2p")))?;
-            g.transport.insert(pos::public_key(sk)?, id.to_string());
-            let sock = std::net::UdpSocket::bind("127.0.0.1:0")?;
-            peers.push(format!("{id}@{}", sock.local_addr()?));
-            udp.push(sock);
-        }
+    g.transport.clear();
+    for (i, sk) in keys.iter().take(5).enumerate() {
+        let id = quic::create_identity(&dir.path().join(format!("{i}.p2p")))?;
+        g.transport.insert(pos::public_key(sk)?, id.to_string());
+        let sock = std::net::UdpSocket::bind("127.0.0.1:0")?;
+        peers.push(format!("{id}@{}", sock.local_addr()?));
+        udp.push(sock);
     }
     let mut observer = Node::new(g.clone())?;
     let mut ports = Vec::new();
-    for _ in 0..10 {
+    for _ in 0..5 {
         ports.push(TcpListener::bind("127.0.0.1:0").await?);
     }
-    let endpoints = ports
+    let urls = ports
         .iter()
-        .map(|p| p.local_addr())
+        .map(|p| p.local_addr().map(|addr| format!("http://{addr}")))
         .collect::<std::io::Result<Vec<_>>>()?;
-    let urls = endpoints
-        .iter()
-        .map(|addr| format!("http://{addr}"))
-        .collect::<Vec<_>>();
-    ports.truncate(5);
     let addresses = udp
         .iter()
         .map(|s| s.local_addr())
@@ -88,20 +80,12 @@ async fn packet_trial(use_quic: bool) -> Result<()> {
             key: keys[i],
             pending: Map::new(),
         };
-        if use_quic {
-            let seeds = (0..5)
-                .filter(|j| *j != i)
-                .map(|j| peers[j].clone())
-                .collect();
-            let key = quic::identity(&dir.path().join(format!("{i}.p2p")))?;
-            handles.spawn(quic::serve(r, key, socket, addresses[i], seeds));
-            continue;
-        }
-        let peers = (0..5)
+        let seeds = (0..5)
             .filter(|j| *j != i)
-            .map(|j| urls[j + 5].clone())
+            .map(|j| peers[j].clone())
             .collect();
-        handles.spawn(mesh::serve(r, socket, endpoints[i + 5], peers));
+        let key = quic::identity(&dir.path().join(format!("{i}.p2p")))?;
+        handles.spawn(quic::serve(r, key, socket, addresses[i], seeds));
     }
     sleep(Duration::from_millis(300)).await;
     let modes = ["private", "public", "published"];
