@@ -245,6 +245,10 @@ async fn packet_trial(use_quic: bool) -> Result<()> {
                 collect(&mut observer, &urls[0]).await?;
             }
         }
+        ensure!(
+            start.elapsed().as_secs() < 180,
+            "packet workload exceeded 180s"
+        );
         collect(&mut observer, &urls[0]).await?;
         pending.retain(|(i, id, t)| {
             if let Some(r) = observer.state.receipts.get(id) {
