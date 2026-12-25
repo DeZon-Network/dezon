@@ -51,7 +51,7 @@ impl Genesis {
             .into_iter())
     }
     pub fn domain(&self) -> Result<Domain> {
-        Domain::new(&self.network, &("fees-1", self))
+        Domain::new(&self.network, &("fees-2-vesting", self))
     }
     pub fn validate(&self) -> Result<()> {
         ensure!(
@@ -175,6 +175,11 @@ pub struct State {
     pub registry: Registry,
     pub core: Dag,
     pub seed: String,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub escrow: u128,
+}
+fn is_zero(v: &u128) -> bool {
+    *v == 0
 }
 impl State {
     pub fn new(g: &Genesis) -> Result<Self> {
@@ -197,6 +202,7 @@ impl State {
             stakes: Map::new(),
             receipts: Map::new(),
             registry: Registry::default(),
+            escrow: 0,
         };
         for (k, v) in &g.balances {
             s.balances.insert(k.clone(), amount(v)?);
@@ -228,7 +234,8 @@ impl State {
             .values()
             .copied()
             .chain(self.stakes.values().map(|b| b.value))
-            .chain(self.workers.values().map(|b| b.value)))
+            .chain(self.workers.values().map(|b| b.value))
+            .chain(std::iter::once(self.escrow)))
     }
     pub fn active_workers(&self) -> Vec<String> {
         self.workers
@@ -280,6 +287,7 @@ impl State {
     pub fn advance(&mut self, sequence: u64, proposer: &str) -> Result<()> {
         ensure!(sequence > self.sequence, "stale height");
         self.sequence = sequence;
+        self.pay_leases()?;
         let matured: Vec<_> = self
             .stakes
             .iter()
@@ -500,6 +508,9 @@ impl State {
                     .get_mut(colony)
                     .context("unknown Colony")?
                     .add(&self.domain, k, hive)?;
+            }
+            Op::CancelLease { provider, packet } => {
+                result = self.cancel_lease(k, provider, packet)?;
             }
             Op::UpdateHive {
                 colony,

@@ -76,7 +76,7 @@ pub fn query(n: &Node, method: &str, p: &Value) -> Result<Value> {
             .collect::<Vec<_>>()),
         "core_getLease" => {
             let id = dezon_protocol::hash(&(param("provider")?, param("packet")?))?;
-            json!({"sequence":s.sequence,"lease":s.leases.get(&id)})
+            json!({"sequence":s.sequence,"escrow":s.escrow.to_string(),"lease":s.leases.get(&id)})
         }
         "colony_getProof" => {
             json!({"proof":crate::frames::FrameProof::build(s,param("packet")?)?,"sequence":s.sequence})

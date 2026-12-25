@@ -85,6 +85,11 @@ pub enum Op {
         operator: String,
         active: bool,
     },
+    /// Refund the unpaid storage balance to the Colony payer and end the lease.
+    CancelLease {
+        provider: String,
+        packet: String,
+    },
 }
 impl Op {
     pub fn nonce(&self, wallet: u64) -> u64 {
@@ -101,6 +106,7 @@ impl Op {
             | Self::ExitWorker => 5000,
             Self::RegisterColony(_) => 1_000_000,
             Self::AddHive { .. } | Self::UpdateColony { .. } | Self::UpdateHive { .. } => 10000,
+            Self::CancelLease { .. } => 100,
         }) * MICRO
     }
 }
