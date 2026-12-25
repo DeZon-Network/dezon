@@ -267,3 +267,76 @@ fn worker_registration_batch_fee_and_exit() -> anyhow::Result<()> {
     assert_eq!(n.state.supply()?, n.genesis.supply()?);
     Ok(())
 }
+
+#[test]
+fn governed_fee_price_and_schedule() -> anyhow::Result<()> {
+    use dezon_protocol::transaction::{PriceChange, Pricing, USD_NANOS};
+    let (mut genesis, keys) = local_fixture("local")?;
+    let base = Op::Transfer {
+        to: "treasury".into(),
+        amount: "1".into(),
+    }
+    .base_fee();
+    assert_eq!(
+        Op::Transfer {
+            to: "treasury".into(),
+            amount: "1".into(),
+        }
+        .fee(None, 0)?,
+        base
+    );
+
+    genesis.pricing = Some(Pricing {
+        usd_nanos_per_dzn: USD_NANOS / 20,
+        schedule: vec![PriceChange {
+            checkpoint: 3,
+            usd_nanos_per_dzn: USD_NANOS,
+        }],
+    });
+    let mut n = Node::new(genesis)?;
+    let priced = Op::Transfer {
+        to: public_key(&keys[1])?,
+        amount: "1".into(),
+    }
+    .fee(n.state.pricing.as_ref(), n.state.sequence)?;
+    assert_eq!(priced, base * 20);
+
+    let mut cheap = Tx::signed(
+        &n.state,
+        &keys[0],
+        Op::Transfer {
+            to: public_key(&keys[1])?,
+            amount: "1".into(),
+        },
+    )?;
+    cheap.body.max_fee = base.to_string();
+    cheap.signatures.clear();
+    cheap.cosign(&keys[0])?;
+    let cheap_id = cheap.id()?;
+    n.local_step(&keys, vec![cheap])?;
+    assert!(!n.state.receipts[&cheap_id].accepted);
+
+    let ok = Tx::signed(
+        &n.state,
+        &keys[0],
+        Op::Transfer {
+            to: public_key(&keys[1])?,
+            amount: "1".into(),
+        },
+    )?;
+    let ok_id = ok.id()?;
+    n.local_step(&keys, vec![ok])?;
+    assert!(n.state.receipts[&ok_id].accepted);
+    assert_eq!(n.state.receipts[&ok_id].fee, priced.to_string());
+
+    while n.state.sequence < 3 {
+        n.local_step(&keys, vec![])?;
+    }
+    let later = Op::Transfer {
+        to: public_key(&keys[1])?,
+        amount: "1".into(),
+    }
+    .fee(n.state.pricing.as_ref(), n.state.sequence)?;
+    assert_eq!(later, base);
+    Ok(())
+}

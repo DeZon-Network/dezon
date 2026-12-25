@@ -200,6 +200,7 @@ impl Worker {
                 balance["nonce"].as_u64().context("nonce")?,
                 &self.key,
                 op,
+                None,
             )?;
             if serde_json::to_vec(&tx)?.len() > MAX_BATCH_BYTES {
                 packets.pop();
@@ -231,6 +232,10 @@ impl Worker {
                 packets,
                 leases,
             },
+            serde_json::from_value::<Option<dezon_protocol::transaction::Pricing>>(
+                call(&self.core, "core_getPricing", &json!({})).await?["pricing"].clone(),
+            )?
+            .as_ref(),
         )?;
         sqlx::query("INSERT OR REPLACE INTO pending(id,tx) VALUES(1,?)")
             .bind(bincode::serialize(&tx)?)

@@ -32,8 +32,13 @@ pub fn query(n: &Node, method: &str, p: &Value) -> Result<Value> {
             json!({"amount":v.value.to_string(),"start":v.start,"exit":v.exit,"unlock":v.exit.map(|e|e+1000),"active":s.active_workers().iter().any(|k| k == param("key").unwrap_or_default())})
         }
         "core_estimateFee" => json!(serde_json::from_value::<Op>(p["op"].clone())?
-            .fee()
+            .fee(s.pricing.as_ref(), s.sequence)?
             .to_string()),
+        "core_getPricing" => json!({
+            "sequence": s.sequence,
+            "pricing": s.pricing,
+            "usd_nanos_per_dzn": s.pricing.as_ref().map(|p| p.price_at(s.sequence)).transpose()?,
+        }),
         "core_getCertifiedHeader" => {
             let seq = p["sequence"].as_u64().unwrap_or(s.sequence);
             let cp = n

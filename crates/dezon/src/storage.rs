@@ -39,7 +39,11 @@ impl State {
             t.deadline >= self.sequence && t.packet == hash(h)? && t.bytes == h.message.size,
             "stale or foreign receipt"
         );
-        let cost = quote(t.bytes, t.days)?;
+        let cost = dezon_protocol::transaction::scale_fee(
+            quote(t.bytes, t.days)?,
+            self.pricing.as_ref(),
+            self.sequence,
+        )?;
         let id = hash(&(&receipt.key, &t.packet))?;
         let (start, last) = self.leases.get(&id).map_or((self.sequence, 0), |l| {
             (l.expiry.max(self.sequence), l.serial)

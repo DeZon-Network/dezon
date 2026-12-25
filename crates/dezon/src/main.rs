@@ -217,7 +217,11 @@ async fn wallet(dir: &Path, url: &str, index: usize, op: Op, cosign: Vec<usize>)
             .context("height")?
             .checked_add(100)
             .context("expiry overflow")?,
-        max_fee: op.fee().to_string(),
+        max_fee: call(url, "core_estimateFee", &json!({"op": op}))
+            .await?
+            .as_str()
+            .context("fee estimate")?
+            .to_owned(),
         op,
     };
     let mut tx = Tx {

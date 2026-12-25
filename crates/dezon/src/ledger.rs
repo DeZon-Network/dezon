@@ -11,7 +11,7 @@ use dezon_protocol::{
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
-pub use dezon_protocol::transaction::{Body, Op, Tx, MICRO, UNIT};
+pub use dezon_protocol::transaction::{Body, Op, Pricing, Tx, MICRO, UNIT};
 pub const EPOCH: u64 = 10;
 pub type Map<T> = BTreeMap<String, T>;
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -27,6 +27,8 @@ pub struct Genesis {
     pub treasury: BTreeSet<String>,
     pub threshold: usize,
     pub seats: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pricing: Option<Pricing>,
 }
 pub fn amount(v: &str) -> Result<u128> {
     let n = v.parse::<u128>()?;
@@ -51,7 +53,7 @@ impl Genesis {
             .into_iter())
     }
     pub fn domain(&self) -> Result<Domain> {
-        Domain::new(&self.network, &("fees-1", self))
+        Domain::new(&self.network, &("fees-2-price", self))
     }
     pub fn validate(&self) -> Result<()> {
         ensure!(
@@ -100,6 +102,12 @@ impl Genesis {
         for v in self.validators.values() {
             ensure!(amount(v)? >= UNIT, "insufficient bond");
         }
+        if let Some(pricing) = &self.pricing {
+            pricing.price_at(0)?;
+            for change in &pricing.schedule {
+                ensure!(change.usd_nanos_per_dzn > 0, "price must be positive");
+            }
+        }
         self.supply()?;
         self.domain()?;
         Ok(())
@@ -131,6 +139,7 @@ pub fn local_fixture(network: &str) -> Result<(Genesis, Vec<Secret>)> {
         treasury: p[..7].iter().cloned().collect(),
         threshold: 5,
         seats: 5,
+        pricing: None,
     };
     for k in &p {
         g.transport
@@ -142,6 +151,9 @@ pub fn local_fixture(network: &str) -> Result<(Genesis, Vec<Secret>)> {
 impl dezon_protocol::transaction::AccountView for State {
     fn signing_context(&self, payer: &str) -> (&Domain, u64, u64) {
         (&self.domain, self.sequence, self.nonce(payer))
+    }
+    fn pricing(&self) -> Option<&Pricing> {
+        self.pricing.as_ref()
     }
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -175,6 +187,8 @@ pub struct State {
     pub registry: Registry,
     pub core: Dag,
     pub seed: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pricing: Option<Pricing>,
 }
 impl State {
     pub fn new(g: &Genesis) -> Result<Self> {
@@ -197,6 +211,7 @@ impl State {
             stakes: Map::new(),
             receipts: Map::new(),
             registry: Registry::default(),
+            pricing: g.pricing.clone(),
         };
         for (k, v) in &g.balances {
             s.balances.insert(k.clone(), amount(v)?);
@@ -291,10 +306,14 @@ impl State {
             self.credit(
                 &k,
                 b.value
-                    .checked_sub(Op::Withdraw.fee())
+                    .checked_sub(Op::Withdraw.fee(self.pricing.as_ref(), sequence)?)
                     .context("exit fee")?,
             )?;
-            self.fees(Op::Withdraw.fee(), proposer, None)?;
+            self.fees(
+                Op::Withdraw.fee(self.pricing.as_ref(), sequence)?,
+                proposer,
+                None,
+            )?;
         }
         let released: Vec<_> = self
             .workers
@@ -307,10 +326,14 @@ impl State {
             self.credit(
                 &k,
                 bond.value
-                    .checked_sub(Op::ExitWorker.fee())
+                    .checked_sub(Op::ExitWorker.fee(self.pricing.as_ref(), sequence)?)
                     .context("exit fee")?,
             )?;
-            self.fees(Op::ExitWorker.fee(), proposer, None)?;
+            self.fees(
+                Op::ExitWorker.fee(self.pricing.as_ref(), sequence)?,
+                proposer,
+                None,
+            )?;
         }
         Ok(())
     }
@@ -318,7 +341,8 @@ impl State {
         let b = &tx.body;
         let k = &b.signer;
         ensure!(
-            b.expiry >= self.sequence && amount(&b.max_fee)? >= b.op.fee(),
+            b.expiry >= self.sequence
+                && amount(&b.max_fee)? >= b.op.fee(self.pricing.as_ref(), self.sequence)?,
             "expired or insufficient fee cap"
         );
         let mut payer = k.as_str();
@@ -364,7 +388,7 @@ impl State {
             b.op.nonce(self.nonce(&nonce_owner)) == b.nonce,
             "incorrect nonce"
         );
-        let fee = b.op.fee();
+        let fee = b.op.fee(self.pricing.as_ref(), self.sequence)?;
         if !matches!(b.op, Op::Withdraw | Op::ExitWorker) {
             self.debit(&fee_payer, fee)?;
         }

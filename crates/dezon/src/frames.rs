@@ -119,13 +119,9 @@ impl State {
             }
             ids.push(id);
         }
-        let cost = tx
-            .body
-            .op
-            .fee()
-            .checked_add(storage)
-            .context("cost overflow")?;
-        self.charge(colony, Some(&hive), tx.body.op.fee(), cost)?;
+        let fee = tx.body.op.fee(self.pricing.as_ref(), self.sequence)?;
+        let cost = fee.checked_add(storage).context("cost overflow")?;
+        self.charge(colony, Some(&hive), fee, cost)?;
         hash(&ids)
     }
 
@@ -157,13 +153,9 @@ impl State {
             .payer
             .clone();
         let storage = self.pay_storage(tx, h, lease.context("missing lease")?, &payer)?;
-        let cost = tx
-            .body
-            .op
-            .fee()
-            .checked_add(storage)
-            .context("cost overflow")?;
-        self.charge(&m.colony, Some(&m.hive), tx.body.op.fee(), cost)?;
+        let fee = tx.body.op.fee(self.pricing.as_ref(), self.sequence)?;
+        let cost = fee.checked_add(storage).context("cost overflow")?;
+        self.charge(&m.colony, Some(&m.hive), fee, cost)?;
         Ok(id)
     }
 

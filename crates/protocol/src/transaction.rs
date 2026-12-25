@@ -10,6 +10,45 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 pub const UNIT: u128 = 1_000_000_000_000_000_000;
 pub const MICRO: u128 = UNIT / 1_000_000;
+/// USD price of 1 DZN, in billionths of a dollar. The fee table is priced at 1 USD.
+pub const USD_NANOS: u128 = 1_000_000_000;
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct PriceChange {
+    pub checkpoint: u64,
+    pub usd_nanos_per_dzn: u128,
+}
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct Pricing {
+    pub usd_nanos_per_dzn: u128,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub schedule: Vec<PriceChange>,
+}
+impl Pricing {
+    pub fn price_at(&self, checkpoint: u64) -> Result<u128> {
+        let mut price = self.usd_nanos_per_dzn;
+        for change in &self.schedule {
+            if change.checkpoint <= checkpoint {
+                price = change.usd_nanos_per_dzn;
+            }
+        }
+        ensure!(price > 0, "price must be positive");
+        Ok(price)
+    }
+}
+/// Scale a 1 USD fee into DZN. Absent pricing keeps the base fee.
+pub fn scale_fee(base: u128, pricing: Option<&Pricing>, checkpoint: u64) -> Result<u128> {
+    let Some(pricing) = pricing else {
+        return Ok(base);
+    };
+    let price = pricing.price_at(checkpoint)?;
+    let scaled = base
+        .checked_mul(USD_NANOS)
+        .context("fee overflow")?
+        .div_ceil(price);
+    Ok(scaled.max(MICRO))
+}
 /// One Core transaction carries at most this many H-signed headers.
 pub const MAX_BATCH_PACKETS: usize = 16;
 /// Serialized `SubmitBatch` transactions must stay under the 64 KiB gossip cap.
@@ -90,7 +129,7 @@ impl Op {
     pub fn nonce(&self, wallet: u64) -> u64 {
         wallet
     }
-    pub fn fee(&self) -> u128 {
+    pub fn base_fee(&self) -> u128 {
         (match self {
             Self::SubmitBatch { .. } | Self::LeasePacket { .. } => 100,
             Self::Transfer { .. } => 1000,
@@ -102,6 +141,9 @@ impl Op {
             Self::RegisterColony(_) => 1_000_000,
             Self::AddHive { .. } | Self::UpdateColony { .. } | Self::UpdateHive { .. } => 10000,
         }) * MICRO
+    }
+    pub fn fee(&self, pricing: Option<&Pricing>, checkpoint: u64) -> Result<u128> {
+        scale_fee(self.base_fee(), pricing, checkpoint)
     }
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -122,6 +164,9 @@ pub struct Tx {
 }
 pub trait AccountView {
     fn signing_context(&self, payer: &str) -> (&Domain, u64, u64);
+    fn pricing(&self) -> Option<&Pricing> {
+        None
+    }
 }
 impl Tx {
     pub fn signed(s: &impl AccountView, key: &Secret, op: Op) -> Result<Self> {
@@ -132,9 +177,16 @@ impl Tx {
             &signer
         };
         let (domain, height, nonce) = s.signing_context(payer);
-        Self::at(domain, height, nonce, key, op)
+        Self::at(domain, height, nonce, key, op, s.pricing())
     }
-    pub fn at(domain: &Domain, height: u64, nonce: u64, key: &Secret, op: Op) -> Result<Self> {
+    pub fn at(
+        domain: &Domain,
+        height: u64,
+        nonce: u64,
+        key: &Secret,
+        op: Op,
+        pricing: Option<&Pricing>,
+    ) -> Result<Self> {
         let signer = pos::public_key(key)?;
         let mut tx = Self {
             body: Body {
@@ -142,7 +194,7 @@ impl Tx {
                 nonce: op.nonce(nonce),
                 signer,
                 expiry: height.checked_add(100).context("expiry")?,
-                max_fee: op.fee().to_string(),
+                max_fee: op.fee(pricing, height)?.to_string(),
                 op,
             },
             signatures: BTreeMap::new(),

@@ -204,7 +204,7 @@ impl Node {
                 s = staged;
             }
             let fee = if accepted && !matches!(tx.body.op, Op::Withdraw) {
-                tx.body.op.fee()
+                tx.body.op.fee(s.pricing.as_ref(), sequence)?
             } else {
                 0
             };
