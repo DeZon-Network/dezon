@@ -41,7 +41,7 @@ pub fn leader(c: &Committee, previous: &str, height: u64, view: u64) -> Result<S
     anyhow::bail!("empty rotation")
 }
 
-fn subject(h: &Header, view: u64) -> Result<Vec<u8>> {
+pub(crate) fn subject(h: &Header, view: u64) -> Result<Vec<u8>> {
     ensure!(
         h.sequence > 0 && h.round <= view && h.next_committee.is_some(),
         "invalid HotStuff subject"
@@ -50,6 +50,37 @@ fn subject(h: &Header, view: u64) -> Result<Vec<u8>> {
 }
 pub fn endorse(key: &Secret, h: &Header, view: u64, purpose: &str) -> Result<String> {
     pos::sign(key, purpose, &subject(h, view)?)
+}
+
+/// Two different headers, same phase, epoch, height and view, both signed by `validator`.
+pub fn verify_equivocation(
+    validator: &str,
+    phase: &str,
+    view: u64,
+    first: &Header,
+    first_signature: &str,
+    second: &Header,
+    second_signature: &str,
+) -> Result<()> {
+    ensure!(PHASES.contains(&phase), "unknown vote phase");
+    ensure!(first != second, "headers are identical");
+    ensure!(
+        first.sequence == second.sequence
+            && (first.sequence.saturating_sub(1)) / EPOCH
+                == (second.sequence.saturating_sub(1)) / EPOCH,
+        "evidence height or epoch mismatch"
+    );
+    pos::verify(validator, phase, &subject(first, view)?, first_signature)?;
+    pos::verify(validator, phase, &subject(second, view)?, second_signature)?;
+    Ok(())
+}
+
+/// True when a report names `validator`.
+pub fn names_validator(tx: &Tx, validator: &str) -> bool {
+    matches!(
+        &tx.body.op,
+        Op::ReportMisbehavior { validator: accused, .. } if accused == validator
+    )
 }
 
 fn quorum(c: &Committee, v: &Votes, phase: &str, msg: &[u8]) -> Result<()> {
@@ -340,7 +371,12 @@ impl Journal {
                         .context("unavailable high value")?)
                     .clone()
                 } else {
-                    n.prepare(txs, view)?
+                    n.prepare(
+                        txs.into_iter()
+                            .filter(|tx| !names_validator(tx, &self.key))
+                            .collect(),
+                        view,
+                    )?
                 };
                 value.proposal = endorse(sk, &value.header, view, PROPOSE)?;
                 let p = Proposal {
@@ -375,6 +411,13 @@ impl Journal {
                 self.high = Some(q.clone());
             }
         }
+        ensure!(
+            !p.value
+                .transactions
+                .iter()
+                .any(|tx| names_validator(tx, &self.key)),
+            "evidence names this validator"
+        );
         let h = &p.value.header;
         let msg = subject(h, view)?;
         for (i, phase) in PHASES.iter().enumerate() {

@@ -77,7 +77,7 @@ fn only_complete_bound_decisions_apply_once() -> Result<()> {
         n.state.receipts.values().find(|r| !r.accepted).unwrap().fee,
         "0"
     );
-    assert_eq!(n.state.supply()?, n.genesis.supply()?);
+    assert_eq!(n.state.supply()? + n.state.burned, n.genesis.supply()?);
     Ok(())
 }
 
@@ -208,7 +208,7 @@ fn committee_handoffs_and_scoped_proofs() -> Result<()> {
                 &n.state,
                 &k[j],
                 Op::Deposit {
-                    amount: UNIT.to_string(),
+                    amount: (10 * UNIT).to_string(),
                 },
             )?);
         }
@@ -224,7 +224,7 @@ fn committee_handoffs_and_scoped_proofs() -> Result<()> {
                 &n.state,
                 &k[7],
                 Op::RegisterWorker {
-                    amount: UNIT.to_string(),
+                    amount: (10 * UNIT).to_string(),
                 },
             )?);
             for (i, mode) in ["private", "public", "published"].iter().enumerate() {
@@ -442,7 +442,7 @@ fn hundred_heights_per_profile() -> Result<()> {
                 n.commit(cp.clone(), None)?;
                 assert_eq!(n.state.sequence, h);
                 assert_eq!(n.state.root()?, cp.header.state_root);
-                assert_eq!(n.state.supply()?, g.supply()?);
+                assert_eq!(n.state.supply()? + n.state.burned, g.supply()?);
             }
         }
         assert_eq!(

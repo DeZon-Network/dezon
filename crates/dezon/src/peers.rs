@@ -14,6 +14,10 @@ pub struct Replica {
 impl Replica {
     pub fn submit(&mut self, tx: Tx) -> Result<Value> {
         tx.authenticate(&self.node.state.domain)?;
+        ensure!(
+            !crate::hotstuff::names_validator(&tx, &pos::public_key(&self.key)?),
+            "evidence names this validator"
+        );
         let id = tx.id()?;
         if let Some(r) = self.node.state.receipts.get(&id) {
             return Ok(json!({"id":id,"receipt":r}));

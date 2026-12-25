@@ -171,7 +171,7 @@ async fn standby_joins_only_after_finalized_boundary() -> Result<()> {
     }
     let standby = lab.wait(5, 1, 5).await?;
     assert_eq!(standby["role"], "standby");
-    let deposit = lab.send(2, 5, json!({"Deposit":{"amount":"1000000000000000000"}}))?;
+    let deposit = lab.send(2, 5, json!({"Deposit":{"amount":"10000000000000000000"}}))?;
     lab.wait(0, 3, 5).await?;
     assert_eq!(
         call(&lab.url(0), "core_getReceipt", &json!({"id":deposit})).await?["accepted"],
@@ -223,14 +223,14 @@ fn managed_genesis_rejects_unregistered_deposit() -> Result<()> {
         &n.state,
         &sk,
         Op::Deposit {
-            amount: UNIT.to_string(),
+            amount: (10 * UNIT).to_string(),
         },
     )?;
     let id = tx.id()?;
     let staged = n.evaluate(&n.prepare(vec![tx], 0)?)?;
     assert!(!staged.receipts[&id].accepted);
     assert_eq!(staged.receipts[&id].fee, "0");
-    assert_eq!(staged.supply()?, n.genesis.supply()?);
+    assert_eq!(staged.supply()? + staged.burned, n.genesis.supply()?);
     Ok(())
 }
 

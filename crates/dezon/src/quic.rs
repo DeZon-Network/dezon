@@ -247,6 +247,9 @@ impl Role {
             }
             // Authenticate once. Local state-dependent rejections are not peer faults.
             tx.authenticate(&replica.node.state.domain)?;
+            if crate::hotstuff::names_validator(&tx, &pos::public_key(&replica.key)?) {
+                return Ok(None);
+            }
             if replica.pending.len() >= 256 || replica.node.preview(&tx).is_err() {
                 return Ok(None);
             }

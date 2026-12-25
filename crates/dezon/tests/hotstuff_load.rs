@@ -130,7 +130,7 @@ async fn packet_trial() -> Result<()> {
         &observer.state,
         &keys[7],
         Op::RegisterWorker {
-            amount: UNIT.to_string(),
+            amount: (10 * UNIT).to_string(),
         },
     )?;
     call(&urls[0], "core_sendTransaction", &json!(worker)).await?;

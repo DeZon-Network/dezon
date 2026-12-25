@@ -25,11 +25,11 @@ pub fn query(n: &Node, method: &str, p: &Value) -> Result<Value> {
         }
         "core_getStake" => {
             let v = s.stakes.get(param("key")?).context("unknown stake")?;
-            json!({"amount":v.value.to_string(),"start":v.start,"exit":v.exit,"unlock":v.exit.map(|e|e+1000)})
+            json!({"amount":v.value.to_string(),"start":v.start,"exit":v.exit,"unlock":v.exit.map(|e|e+crate::ledger::UNBONDING)})
         }
         "core_getWorker" => {
             let v = s.workers.get(param("key")?).context("unknown worker")?;
-            json!({"amount":v.value.to_string(),"start":v.start,"exit":v.exit,"unlock":v.exit.map(|e|e+1000),"active":s.active_workers().iter().any(|k| k == param("key").unwrap_or_default())})
+            json!({"amount":v.value.to_string(),"start":v.start,"exit":v.exit,"unlock":v.exit.map(|e|e+crate::ledger::UNBONDING),"active":s.active_workers().iter().any(|k| k == param("key").unwrap_or_default())})
         }
         "core_estimateFee" => json!(serde_json::from_value::<Op>(p["op"].clone())?
             .fee()

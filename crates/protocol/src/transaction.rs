@@ -85,6 +85,36 @@ pub enum Op {
         operator: String,
         active: bool,
     },
+    /// Two conflicting HotStuff votes from one validator. Appended last so the
+    /// v1 variant order stays stable.
+    ReportMisbehavior {
+        validator: String,
+        phase: String,
+        view: u64,
+        first: Box<EvidenceHeader>,
+        first_signature: String,
+        second: Box<EvidenceHeader>,
+        second_signature: String,
+    },
+}
+
+/// Checkpoint header fields covered by a HotStuff vote. Field order matches the
+/// consensus header so the signed bytes are identical.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EvidenceHeader {
+    pub domain: Domain,
+    pub sequence: u64,
+    pub round: u64,
+    pub previous: String,
+    pub proposer: String,
+    pub committee_root: String,
+    pub graph_root: String,
+    pub registry_root: String,
+    pub state_root: String,
+    pub payload_root: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_committee: Option<String>,
 }
 impl Op {
     pub fn nonce(&self, wallet: u64) -> u64 {
@@ -101,6 +131,7 @@ impl Op {
             | Self::ExitWorker => 5000,
             Self::RegisterColony(_) => 1_000_000,
             Self::AddHive { .. } | Self::UpdateColony { .. } | Self::UpdateHive { .. } => 10000,
+            Self::ReportMisbehavior { .. } => 5000,
         }) * MICRO
     }
 }

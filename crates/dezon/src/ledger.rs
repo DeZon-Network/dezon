@@ -11,7 +11,11 @@ use dezon_protocol::{
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
-pub use dezon_protocol::transaction::{Body, Op, Tx, MICRO, UNIT};
+pub use dezon_protocol::transaction::{Body, EvidenceHeader, Op, Tx, MICRO, UNIT};
+/// Minimum validator and worker bond.
+pub const MIN_BOND: u128 = 10 * UNIT;
+/// Unbonding delay: 7 days of 5-second checkpoints.
+pub const UNBONDING: u64 = 120_960;
 pub const EPOCH: u64 = 10;
 pub type Map<T> = BTreeMap<String, T>;
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -51,7 +55,7 @@ impl Genesis {
             .into_iter())
     }
     pub fn domain(&self) -> Result<Domain> {
-        Domain::new(&self.network, &("fees-1", self))
+        Domain::new(&self.network, &("fees-2-rules", self))
     }
     pub fn validate(&self) -> Result<()> {
         ensure!(
@@ -98,7 +102,7 @@ impl Genesis {
             pos::parse_key(k)?;
         }
         for v in self.validators.values() {
-            ensure!(amount(v)? >= UNIT, "insufficient bond");
+            ensure!(amount(v)? >= MIN_BOND, "insufficient bond");
         }
         self.supply()?;
         self.domain()?;
@@ -126,7 +130,7 @@ pub fn local_fixture(network: &str) -> Result<(Genesis, Vec<Secret>)> {
             .collect(),
         validators: p[..5]
             .iter()
-            .map(|k| (k.clone(), (10 * UNIT).to_string()))
+            .map(|k| (k.clone(), (20 * UNIT).to_string()))
             .collect(),
         treasury: p[..7].iter().cloned().collect(),
         threshold: 5,
@@ -175,6 +179,21 @@ pub struct State {
     pub registry: Registry,
     pub core: Dag,
     pub seed: String,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub burned: u128,
+    #[serde(default, skip_serializing_if = "Map::is_empty")]
+    pub released: Map<Released>,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub evidence: BTreeSet<String>,
+}
+fn is_zero(v: &u128) -> bool {
+    *v == 0
+}
+/// A bond that has been paid out and stays slashable for one more unbonding delay.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Released {
+    pub value: u128,
+    pub until: u64,
 }
 impl State {
     pub fn new(g: &Genesis) -> Result<Self> {
@@ -197,6 +216,9 @@ impl State {
             stakes: Map::new(),
             receipts: Map::new(),
             registry: Registry::default(),
+            burned: 0,
+            released: Map::new(),
+            evidence: BTreeSet::new(),
         };
         for (k, v) in &g.balances {
             s.balances.insert(k.clone(), amount(v)?);
@@ -223,12 +245,14 @@ impl State {
         self.nonces.get(k).copied().unwrap_or_default()
     }
     pub fn supply(&self) -> Result<u128> {
-        sum(self
+        let held = sum(self
             .balances
             .values()
             .copied()
             .chain(self.stakes.values().map(|b| b.value))
-            .chain(self.workers.values().map(|b| b.value)))
+            .chain(self.workers.values().map(|b| b.value)))?;
+        held.checked_sub(self.burned)
+            .context("burn exceeds holdings")
     }
     pub fn active_workers(&self) -> Vec<String> {
         self.workers
@@ -269,7 +293,13 @@ impl State {
     }
     pub(crate) fn fees(&mut self, n: u128, proposer: &str, worker: Option<&str>) -> Result<()> {
         let share = n / 5;
-        self.credit("treasury", share)?;
+        // Half of the treasury share, 10% of the fee, is burned.
+        let burned = share / 2;
+        self.burned = self.burned.checked_add(burned).context("burn overflow")?;
+        self.credit("treasury", share - burned)?;
+        if burned > 0 {
+            self.credit("burned", burned)?;
+        }
         let mut rest = n - share;
         if let Some(w) = worker {
             self.credit(w, share)?;
@@ -283,35 +313,49 @@ impl State {
         let matured: Vec<_> = self
             .stakes
             .iter()
-            .filter(|(_, b)| b.exit.is_some_and(|e| sequence.saturating_sub(e) >= 1000))
+            .filter(|(_, b)| {
+                b.exit
+                    .is_some_and(|e| sequence.saturating_sub(e) >= UNBONDING)
+            })
             .map(|(k, _)| k.clone())
             .collect();
         for k in matured {
             let b = self.stakes.remove(&k).context("unknown stake")?;
-            self.credit(
-                &k,
-                b.value
-                    .checked_sub(Op::Withdraw.fee())
-                    .context("exit fee")?,
-            )?;
+            let paid = b
+                .value
+                .checked_sub(Op::Withdraw.fee())
+                .context("exit fee")?;
+            self.credit(&k, paid)?;
             self.fees(Op::Withdraw.fee(), proposer, None)?;
+            self.released.insert(
+                k,
+                Released {
+                    value: paid,
+                    until: sequence
+                        .checked_add(UNBONDING)
+                        .context("release overflow")?,
+                },
+            );
         }
         let released: Vec<_> = self
             .workers
             .iter()
-            .filter(|(_, b)| b.exit.is_some_and(|e| sequence.saturating_sub(e) >= 1000))
+            .filter(|(_, b)| {
+                b.exit
+                    .is_some_and(|e| sequence.saturating_sub(e) >= UNBONDING)
+            })
             .map(|(k, _)| k.clone())
             .collect();
         for k in released {
             let bond = self.workers.remove(&k).context("unknown worker")?;
-            self.credit(
-                &k,
-                bond.value
-                    .checked_sub(Op::ExitWorker.fee())
-                    .context("exit fee")?,
-            )?;
+            let paid = bond
+                .value
+                .checked_sub(Op::ExitWorker.fee())
+                .context("exit fee")?;
+            self.credit(&k, paid)?;
             self.fees(Op::ExitWorker.fee(), proposer, None)?;
         }
+        self.released.retain(|_, bond| bond.until > sequence);
         Ok(())
     }
     pub(crate) fn execute(&mut self, g: &Genesis, tx: &Tx, proposer: &str) -> Result<String> {
@@ -388,7 +432,7 @@ impl State {
             Op::RegisterWorker { amount: v } => {
                 let value = amount(v)?;
                 ensure!(
-                    value >= UNIT && !self.workers.contains_key(k),
+                    value >= MIN_BOND && !self.workers.contains_key(k),
                     "invalid worker stake"
                 );
                 self.debit(k, value)?;
@@ -409,7 +453,7 @@ impl State {
                 );
                 bond.exit = Some(next);
                 result = next
-                    .checked_add(1000)
+                    .checked_add(UNBONDING)
                     .context("unlock overflow")?
                     .to_string();
             }
@@ -428,7 +472,7 @@ impl State {
                 );
                 let value = amount(v)?;
                 ensure!(
-                    value >= UNIT && !self.stakes.contains_key(k),
+                    value >= MIN_BOND && !self.stakes.contains_key(k),
                     "invalid stake"
                 );
                 self.debit(k, value)?;
@@ -457,9 +501,12 @@ impl State {
                 );
                 stake.exit = Some(next);
                 result = next
-                    .checked_add(1000)
+                    .checked_add(UNBONDING)
                     .context("unlock overflow")?
                     .to_string();
+            }
+            Op::ReportMisbehavior { .. } => {
+                result = self.slash(g, k, &b.op)?;
             }
             Op::RegisterColony(r) => {
                 for key in [&r.payer, &r.first.operator, &r.first.owner] {
@@ -527,5 +574,110 @@ impl State {
             b.nonce.checked_add(1).context("nonce overflow")?,
         );
         Ok(result)
+    }
+
+    fn slash(&mut self, g: &Genesis, reporter: &str, op: &Op) -> Result<String> {
+        let Op::ReportMisbehavior {
+            validator,
+            phase,
+            view,
+            first,
+            first_signature,
+            second,
+            second_signature,
+        } = op
+        else {
+            anyhow::bail!("not a misbehavior report");
+        };
+        let view = *view;
+        ensure!(
+            first.domain == self.domain && second.domain == self.domain,
+            "foreign evidence"
+        );
+        let left = header_from_evidence(first);
+        let right = header_from_evidence(second);
+        crate::hotstuff::verify_equivocation(
+            validator,
+            phase,
+            view,
+            &left,
+            first_signature,
+            &right,
+            second_signature,
+        )?;
+        let (a, b) = if (&left.sequence, &left.state_root, &left.payload_root)
+            <= (&right.sequence, &right.state_root, &right.payload_root)
+        {
+            (&left, &right)
+        } else {
+            (&right, &left)
+        };
+        let id = dezon_protocol::hash(&(validator, phase, view, a, b))?;
+        ensure!(self.evidence.insert(id), "evidence already used");
+
+        let penalty = if let Some(stake) = self.stakes.get_mut(validator) {
+            let penalty = stake.value / 20;
+            ensure!(penalty > 0, "bond too small to slash");
+            stake.value -= penalty;
+            penalty
+        } else if let Some(claim) = self.released.get(validator).map(|b| b.value) {
+            let penalty = claim / 20;
+            ensure!(penalty > 0, "bond too small to slash");
+            ensure!(
+                self.balance(validator) >= penalty,
+                "released bond already spent"
+            );
+            self.debit(validator, penalty)?;
+            if let Some(released) = self.released.get_mut(validator) {
+                released.value = released.value.saturating_sub(penalty);
+            }
+            penalty
+        } else {
+            anyhow::bail!("no slashable bond");
+        };
+
+        let reward = penalty / 10;
+        let burned = penalty - reward;
+        self.credit(reporter, reward)?;
+        if burned > 0 {
+            self.credit("burned", burned)?;
+        }
+        self.burned = self.burned.checked_add(burned).context("burn overflow")?;
+
+        if let Some(stake) = self.stakes.get(validator) {
+            if stake.value < MIN_BOND && stake.exit.is_none() {
+                let next = (self.sequence / EPOCH + 1)
+                    .checked_mul(EPOCH)
+                    .context("height overflow")?;
+                let active = self
+                    .stakes
+                    .values()
+                    .filter(|v| v.exit.is_none() && v.start <= next)
+                    .count();
+                if active > g.seats {
+                    self.stakes.get_mut(validator).context("no stake")?.exit = Some(next);
+                }
+            }
+        }
+        if self.released.get(validator).is_some_and(|b| b.value == 0) {
+            self.released.remove(validator);
+        }
+        Ok(penalty.to_string())
+    }
+}
+
+fn header_from_evidence(h: &EvidenceHeader) -> crate::consensus::Header {
+    crate::consensus::Header {
+        domain: h.domain.clone(),
+        sequence: h.sequence,
+        round: h.round,
+        previous: h.previous.clone(),
+        proposer: h.proposer.clone(),
+        committee_root: h.committee_root.clone(),
+        graph_root: h.graph_root.clone(),
+        registry_root: h.registry_root.clone(),
+        state_root: h.state_root.clone(),
+        payload_root: h.payload_root.clone(),
+        next_committee: h.next_committee.clone(),
     }
 }

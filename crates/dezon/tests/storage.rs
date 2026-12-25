@@ -8,7 +8,7 @@ fn activate_worker(n: &mut Node, keys: &[dezon_protocol::Secret]) -> anyhow::Res
             &n.state,
             &keys[7],
             Op::RegisterWorker {
-                amount: UNIT.to_string(),
+                amount: (10 * UNIT).to_string(),
             },
         )?],
     )?;

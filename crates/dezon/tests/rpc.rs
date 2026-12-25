@@ -102,7 +102,7 @@ fn registration_and_packet_replay_through_replica_handlers() -> anyhow::Result<(
             &r.node.state,
             &keys[7],
             dezon::ledger::Op::RegisterWorker {
-                amount: UNIT.to_string(),
+                amount: (10 * UNIT).to_string(),
             },
         )?;
         settle(&mut r, worker)?;

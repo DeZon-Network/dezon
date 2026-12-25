@@ -222,7 +222,7 @@ impl Node {
         }
         s.frame_packets(&proposer)?;
         ensure!(
-            s.supply()? == self.genesis.supply()?,
+            s.supply()? + s.burned == self.genesis.supply()?,
             "unbalanced checkpoint"
         );
         let header = Header {
