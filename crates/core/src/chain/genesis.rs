@@ -3,7 +3,7 @@ use crate::chain::state::State;
 ///
 /// Initializes the blockchain with a genesis block containing:
 /// - Initial token distribution (faucet accounts for testing)
-/// - Treasury multisig account (5-of-7, 1B DEZ)
+/// - Treasury multisig account (5-of-7, 1B DZN)
 /// - Test faucet for local development
 /// - Default configuration parameters
 /// - Empty committee state
@@ -25,7 +25,7 @@ pub const TREASURY_SIGNER_COUNT: usize = 7;
 /// Treasury signature threshold (M in 5-of-7).
 pub const TREASURY_THRESHOLD: usize = 5;
 
-/// Treasury token allocation: 1,000,000,000 DEZ (1B tokens with 18 decimals).
+/// Treasury token allocation: 1,000,000,000 DZN (1B tokens with 18 decimals).
 pub const TREASURY_AMOUNT: u128 = 1_000_000_000_000_000_000_000_000_000u128; // 10^27
 
 /// Initial token distribution for test/faucet accounts.
@@ -55,7 +55,7 @@ fn encode_u128(value: u128) -> [u8; 17] {
 /// Creates:
 /// 1. The genesis block (height 0, no transactions)
 /// 2. Initial account balances from GENESIS_DISTRIBUTIONS (u128 with 18 decimals)
-/// 3. Treasury multisig account (5-of-7, 1B DEZ)
+/// 3. Treasury multisig account (5-of-7, 1B DZN)
 /// 4. Total supply tracking
 /// 5. Initial VRF seed
 pub fn create_genesis(store: &ChainStore) -> Result<(Block, State)> {
@@ -94,7 +94,7 @@ pub fn create_genesis(store: &ChainStore) -> Result<(Block, State)> {
     let multisig_bytes = bincode::serialize(&treasury_config)?;
     store.put_state(&multisig_key, &multisig_bytes)?;
 
-    // Mint 1B DEZ to the treasury
+    // Mint 1B DZN to the treasury
     let mut treasury_balance_key = Vec::with_capacity(8 + 20);
     treasury_balance_key.extend_from_slice(b"balance:");
     treasury_balance_key.extend_from_slice(treasury_addr.as_bytes());
