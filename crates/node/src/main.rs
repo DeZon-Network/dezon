@@ -1,6 +1,7 @@
 /// Dezon – node entry point.
 ///
 /// Usage:
+///   dezon-node genesis --treasury-config treasury.json --data-dir ./data
 ///   dezon-node start --node-type validator --port 7000 --peer /ip4/127.0.0.1/tcp/7001
 ///   dezon-node status
 use clap::Parser;

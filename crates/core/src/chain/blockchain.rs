@@ -8,7 +8,7 @@
 use crate::chain::genesis;
 use crate::chain::state::State;
 use crate::chain::store::ChainStore;
-use crate::types::{Block, Hash, Transaction, ZERO_HASH};
+use crate::types::{Block, Hash, MultisigConfig, Transaction, ZERO_HASH};
 use anyhow::{bail, Context, Result};
 use std::path::Path;
 use tracing::info;
@@ -22,30 +22,20 @@ pub struct Blockchain {
 }
 
 impl Blockchain {
-    /// Open an existing blockchain or create a new one with genesis.
+    /// Open an existing blockchain.
+    ///
+    /// Fails when the directory holds no chain. Create one first with
+    /// [`Blockchain::open_with_treasury`] and an explicit treasury config.
     pub fn open(path: &Path) -> Result<Self> {
         let store = ChainStore::open(path)?;
 
         // Check if genesis exists
         let genesis_hash = match store.genesis_hash()? {
             Some(hash) => hash,
-            None => {
-                // Create genesis
-                info!("No existing chain found. Creating genesis block...");
-                let (genesis_block, state) = genesis::create_genesis(&store)?;
-                info!(
-                    "Genesis block created: hash={}",
-                    hex::encode(genesis_block.hash)
-                );
-                let height = store.latest_height()?;
-                let genesis_hash = genesis_block.hash;
-                return Ok(Self {
-                    store,
-                    state,
-                    genesis_hash,
-                    current_height: height,
-                });
-            }
+            None => bail!(
+                "no chain found at {}; create one with a treasury configuration first",
+                path.display()
+            ),
         };
 
         let height = store.latest_height()?;
@@ -63,6 +53,24 @@ impl Blockchain {
             genesis_hash,
             current_height: height,
         })
+    }
+
+    /// Open an existing blockchain, or create one whose treasury is `treasury`.
+    ///
+    /// An existing chain keeps its stored treasury; `treasury` is only used
+    /// when the directory holds no chain yet.
+    pub fn open_with_treasury(path: &Path, treasury: &MultisigConfig) -> Result<Self> {
+        let store = ChainStore::open(path)?;
+        if store.genesis_hash()?.is_none() {
+            info!("No existing chain found. Creating genesis block...");
+            let (genesis_block, _) = genesis::create_genesis(&store, treasury)?;
+            info!(
+                "Genesis block created: hash={}",
+                hex::encode(genesis_block.hash)
+            );
+        }
+        drop(store);
+        Self::open(path)
     }
 
     /// Get the current chain height.
@@ -371,7 +379,11 @@ mod tests {
     #[test]
     fn test_blockchain_creation() {
         let tmp = TempDir::new().unwrap();
-        let bc = Blockchain::open(tmp.path()).unwrap();
+        let bc = Blockchain::open_with_treasury(
+            tmp.path(),
+            &crate::chain::genesis::treasury_genesis_config(),
+        )
+        .unwrap();
         assert_eq!(bc.height(), 0);
         assert!(bc.genesis().is_ok());
     }
@@ -380,7 +392,11 @@ mod tests {
     fn test_blockchain_reopen() {
         let tmp = TempDir::new().unwrap();
         let genesis_hash = {
-            let bc = Blockchain::open(tmp.path()).unwrap();
+            let bc = Blockchain::open_with_treasury(
+                tmp.path(),
+                &crate::chain::genesis::treasury_genesis_config(),
+            )
+            .unwrap();
             bc.genesis().unwrap().hash
         };
 
@@ -395,7 +411,11 @@ mod tests {
     /// registered, so regular signed transfers can be built and tested.
     fn setup_funded_chain() -> (TempDir, Blockchain, BlsKeyPair, Address) {
         let tmp = TempDir::new().unwrap();
-        let bc = Blockchain::open(tmp.path()).unwrap();
+        let bc = Blockchain::open_with_treasury(
+            tmp.path(),
+            &crate::chain::genesis::treasury_genesis_config(),
+        )
+        .unwrap();
 
         let keypair = BlsKeyPair::generate().unwrap();
         let sender = keypair.address();
@@ -466,7 +486,11 @@ mod tests {
     #[test]
     fn test_multisig_address_rejected_on_direct_transfer() {
         let tmp = TempDir::new().unwrap();
-        let mut bc = Blockchain::open(tmp.path()).unwrap();
+        let mut bc = Blockchain::open_with_treasury(
+            tmp.path(),
+            &crate::chain::genesis::treasury_genesis_config(),
+        )
+        .unwrap();
 
         // Create a multisig account and fund it
         let msig_addr = Address::new([10u8; 20]);
@@ -507,7 +531,11 @@ mod tests {
     #[test]
     fn test_no_pubkey_registered_rejected() {
         let tmp = TempDir::new().unwrap();
-        let mut bc = Blockchain::open(tmp.path()).unwrap();
+        let mut bc = Blockchain::open_with_treasury(
+            tmp.path(),
+            &crate::chain::genesis::treasury_genesis_config(),
+        )
+        .unwrap();
 
         // Fund an address but do NOT register a public key
         let sender = Address::new([50u8; 20]);

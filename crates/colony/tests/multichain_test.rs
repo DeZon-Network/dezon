@@ -283,7 +283,8 @@ mod multichain_runtime_tests {
         // 1. Main chain
         let main_data = tmp.path().join("main");
         std::fs::create_dir_all(&main_data).unwrap();
-        let _main_bc = Blockchain::open(&main_data).unwrap();
+        let treasury = dezon_core::chain::genesis::treasury_genesis_config();
+        let _main_bc = Blockchain::open_with_treasury(&main_data, &treasury).unwrap();
 
         // 2. Colony A
         let colony_a_id = ColonyId::from_seed("colony-alpha");
@@ -292,7 +293,7 @@ mod multichain_runtime_tests {
         params_a.committee_rotation_interval = 10;
         let colony_a_dir = tmp.path().join("colony_a");
         std::fs::create_dir_all(&colony_a_dir).unwrap();
-        let _colony_a_bc = Blockchain::open(&colony_a_dir).unwrap();
+        let _colony_a_bc = Blockchain::open_with_treasury(&colony_a_dir, &treasury).unwrap();
 
         // 3. Colony B
         let colony_b_id = ColonyId::from_seed("colony-b");
@@ -301,7 +302,7 @@ mod multichain_runtime_tests {
         params_b.committee_rotation_interval = 8;
         let colony_b_dir = tmp.path().join("colony_b");
         std::fs::create_dir_all(&colony_b_dir).unwrap();
-        let _colony_b_bc = Blockchain::open(&colony_b_dir).unwrap();
+        let _colony_b_bc = Blockchain::open_with_treasury(&colony_b_dir, &treasury).unwrap();
 
         // Verify chains are independent
         assert_eq!(_main_bc.height(), 0);

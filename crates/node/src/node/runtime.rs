@@ -65,7 +65,12 @@ pub async fn run_node(
     config.ensure_dirs()?;
 
     // Initialize blockchain
-    let blockchain = Blockchain::open(&config.data_dir).context("Failed to open blockchain")?;
+    let blockchain = Blockchain::open(&config.data_dir).with_context(|| {
+        format!(
+            "Failed to open blockchain. Create the chain first with `dezon-node genesis --treasury-config FILE --data-dir {}`",
+            config.data_dir.display()
+        )
+    })?;
 
     // Initialize consensus
     let committee_manager =

@@ -246,6 +246,19 @@ impl State {
         Ok(())
     }
 
+    /// Treasury multisig recorded at genesis, if this chain was created with one.
+    pub fn treasury_config(&self) -> Result<Option<MultisigConfig>> {
+        let Some(bytes) = self.store.get_state(b"treasury_address")? else {
+            return Ok(None);
+        };
+        if bytes.len() != 20 {
+            anyhow::bail!("stored treasury address is not 20 bytes");
+        }
+        let mut addr = [0u8; 20];
+        addr.copy_from_slice(&bytes);
+        self.get_multisig(&Address::new(addr))
+    }
+
     /// Get the multisig config for an address, if it exists.
     pub fn get_multisig(&self, address: &Address) -> Result<Option<MultisigConfig>> {
         let key = Self::multisig_key(address);

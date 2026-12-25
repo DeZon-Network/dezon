@@ -58,15 +58,35 @@ impl ChainInstance {
     /// Initialize a chain instance with explicit parameters.
     ///
     /// Uses the `chain_id` to determine the sub-directory within `data_dir`
-    /// for RocksDB storage.
+    /// for RocksDB storage. The chain must already exist.
     pub fn init_with_params(
         chain_id: ChainId,
         params: ChainParams,
         data_dir: PathBuf,
     ) -> Result<Self> {
+        Self::open_instance(chain_id, params, data_dir, None)
+    }
+
+    /// Open a Colony chain, creating its genesis from `treasury` when the
+    /// Colony directory is empty. `treasury` is the main chain's signer set.
+    pub fn init_colony_with_treasury(
+        chain_id: ChainId,
+        params: ChainParams,
+        data_dir: PathBuf,
+        treasury: &dezon_core::types::MultisigConfig,
+    ) -> Result<Self> {
+        Self::open_instance(chain_id, params, data_dir, Some(treasury))
+    }
+
+    fn open_instance(
+        chain_id: ChainId,
+        params: ChainParams,
+        data_dir: PathBuf,
+        treasury: Option<&dezon_core::types::MultisigConfig>,
+    ) -> Result<Self> {
         // Each chain gets its own data subdirectory
         let chain_data_dir = match &chain_id {
-            ChainId::Main => data_dir,
+            ChainId::Main => data_dir.clone(),
             ChainId::Colony(colony_id) => {
                 let mut dir = data_dir.join("colonies");
                 dir.push(colony_id.short_display());
@@ -77,8 +97,18 @@ impl ChainInstance {
         std::fs::create_dir_all(&chain_data_dir)
             .with_context(|| format!("Failed to create chain data dir: {:?}", chain_data_dir))?;
 
-        let blockchain = Blockchain::open(&chain_data_dir)
-            .with_context(|| format!("Failed to open blockchain for chain {}", chain_id))?;
+        let blockchain = if let Some(treasury) = treasury {
+            Blockchain::open_with_treasury(&chain_data_dir, treasury)
+        } else {
+            Blockchain::open(&chain_data_dir)
+        }
+        .with_context(|| {
+            format!(
+                "Failed to open blockchain for chain {}. Create the main chain with `dezon-node genesis --treasury-config FILE --data-dir {}`",
+                chain_id,
+                data_dir.display()
+            )
+        })?;
 
         let committee_manager =
             CommitteeManager::new(params.committee_size, params.committee_rotation_interval);
@@ -244,9 +274,18 @@ mod tests {
         assert!(rt.main_chain().is_err());
     }
 
+    fn seed_chain(path: &std::path::Path) {
+        dezon_core::chain::blockchain::Blockchain::open_with_treasury(
+            path,
+            &dezon_core::chain::genesis::treasury_genesis_config(),
+        )
+        .unwrap();
+    }
+
     #[test]
     fn test_init_main_chain() {
         let tmp = TempDir::new().unwrap();
+        seed_chain(tmp.path());
         let rt = MultiChainRuntime::init_main(tmp.path()).unwrap();
         assert!(!rt.is_empty());
         assert_eq!(rt.len(), 1);
@@ -257,6 +296,7 @@ mod tests {
     #[test]
     fn test_chain_ids() {
         let tmp = TempDir::new().unwrap();
+        seed_chain(tmp.path());
         let rt = MultiChainRuntime::init_main(tmp.path()).unwrap();
 
         let ids = rt.chain_ids();
@@ -267,14 +307,25 @@ mod tests {
     #[test]
     fn test_add_and_remove_colony() {
         let tmp = TempDir::new().unwrap();
+        seed_chain(tmp.path());
         let mut rt = MultiChainRuntime::init_main(tmp.path()).unwrap();
 
         let cid = dezon_core::types::ColonyId::from_seed("test-colony");
         let params = ChainParams::colony_default(cid, "test".into());
-        let colony = ChainInstance::init_with_params(
+        let treasury = rt
+            .main_chain()
+            .unwrap()
+            .blockchain
+            .blocking_read()
+            .state()
+            .treasury_config()
+            .unwrap()
+            .unwrap();
+        let colony = ChainInstance::init_colony_with_treasury(
             dezon_core::types::ChainId::Colony(cid),
             params,
             tmp.path().to_path_buf(),
+            &treasury,
         )
         .unwrap();
 
@@ -292,6 +343,7 @@ mod tests {
     #[test]
     fn test_get_chain() {
         let tmp = TempDir::new().unwrap();
+        seed_chain(tmp.path());
         let rt = MultiChainRuntime::init_main(tmp.path()).unwrap();
 
         // Get main chain
@@ -306,14 +358,25 @@ mod tests {
     #[test]
     fn test_duplicate_colony_fails() {
         let tmp = TempDir::new().unwrap();
+        seed_chain(tmp.path());
         let mut rt = MultiChainRuntime::init_main(tmp.path()).unwrap();
 
         let cid = dezon_core::types::ColonyId::from_seed("dup");
         let params = ChainParams::colony_default(cid, "dup".into());
-        let colony1 = ChainInstance::init_with_params(
+        let treasury = rt
+            .main_chain()
+            .unwrap()
+            .blockchain
+            .blocking_read()
+            .state()
+            .treasury_config()
+            .unwrap()
+            .unwrap();
+        let colony1 = ChainInstance::init_colony_with_treasury(
             dezon_core::types::ChainId::Colony(cid),
             params,
             tmp.path().to_path_buf(),
+            &treasury,
         )
         .unwrap();
         rt.add_colony(colony1).unwrap();

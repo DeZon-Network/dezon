@@ -10,6 +10,27 @@ mod chain_integration_tests {
     use dezon_core::chain::blockchain::Blockchain;
     use dezon_core::chain::genesis::genesis_address;
 
+    /// Treasury fixture for tests. Its keys come from public seeds.
+    pub fn fixture_treasury() -> dezon_core::types::MultisigConfig {
+        let signers = (1..=7)
+            .map(|i| {
+                let kp = dezon_core::crypto::bls::BlsKeyPair::generate_from_seed(
+                    format!("treasury_signer_{i}").as_bytes(),
+                )
+                .unwrap();
+                let mut pk = [0u8; 48];
+                pk.copy_from_slice(kp.public_key_bytes());
+                dezon_core::types::PublicKeyBytes(pk)
+            })
+            .collect();
+        dezon_core::types::MultisigConfig {
+            address: genesis_address("treasury"),
+            signers,
+            threshold: 5,
+            nonce: 0,
+        }
+    }
+
     use dezon_core::types::*;
     use tempfile::TempDir;
 
@@ -21,7 +42,7 @@ mod chain_integration_tests {
         let path = tmp.path();
 
         // Open blockchain (creates genesis)
-        let mut bc = Blockchain::open(path).unwrap();
+        let mut bc = Blockchain::open_with_treasury(path, &fixture_treasury()).unwrap();
         assert_eq!(bc.height(), 0);
 
         // Verify genesis
@@ -57,7 +78,7 @@ mod chain_integration_tests {
 
         // Create and populate
         {
-            let mut bc = Blockchain::open(path).unwrap();
+            let mut bc = Blockchain::open_with_treasury(path, &fixture_treasury()).unwrap();
             let header =
                 BlockHeader::new(bc.latest_block().unwrap().hash, 1, Address::new([2u8; 20]));
             let block = Block::new(header, vec![]);
@@ -79,7 +100,7 @@ mod chain_integration_tests {
         let tmp = TempDir::new().unwrap();
         let path = tmp.path();
 
-        let mut bc = Blockchain::open(path).unwrap();
+        let mut bc = Blockchain::open_with_treasury(path, &fixture_treasury()).unwrap();
 
         // Set up two accounts with funds
         let sender = Address::new([10u8; 20]);
@@ -140,7 +161,7 @@ mod chain_integration_tests {
         let tmp = TempDir::new().unwrap();
         let path = tmp.path();
 
-        let mut bc = Blockchain::open(path).unwrap();
+        let mut bc = Blockchain::open_with_treasury(path, &fixture_treasury()).unwrap();
 
         let sender = Address::new([10u8; 20]);
         let recipient = Address::new([20u8; 20]);
@@ -233,11 +254,18 @@ mod crypto_integration_tests {
 
 #[cfg(test)]
 mod multisig_integration_tests {
+    use super::chain_integration_tests::fixture_treasury;
     use dezon_core::chain::blockchain::Blockchain;
-    use dezon_core::chain::genesis::{
-        treasury_address, treasury_signer_keypair, TREASURY_AMOUNT, TREASURY_SIGNER_COUNT,
-        TREASURY_THRESHOLD,
-    };
+    use dezon_core::chain::genesis::{TREASURY_AMOUNT, TREASURY_SIGNER_COUNT, TREASURY_THRESHOLD};
+    use dezon_core::crypto::bls::BlsKeyPair as FixtureKey;
+
+    fn treasury_address() -> dezon_core::types::Address {
+        fixture_treasury().address
+    }
+
+    fn treasury_signer_keypair(index: usize) -> FixtureKey {
+        FixtureKey::generate_from_seed(format!("treasury_signer_{index}").as_bytes()).unwrap()
+    }
     use dezon_core::crypto::bls::BlsKeyPair;
     use dezon_core::types::*;
     use tempfile::TempDir;
@@ -246,7 +274,7 @@ mod multisig_integration_tests {
     #[test]
     fn test_genesis_treasury_balance() {
         let tmp = TempDir::new().unwrap();
-        let bc = Blockchain::open(tmp.path()).unwrap();
+        let bc = Blockchain::open_with_treasury(tmp.path(), &fixture_treasury()).unwrap();
 
         let treasury_addr = treasury_address();
 
@@ -268,7 +296,7 @@ mod multisig_integration_tests {
     #[test]
     fn test_multisig_transfer_execution() {
         let tmp = TempDir::new().unwrap();
-        let mut bc = Blockchain::open(tmp.path()).unwrap();
+        let mut bc = Blockchain::open_with_treasury(tmp.path(), &fixture_treasury()).unwrap();
 
         let treasury_addr = treasury_address();
         let recipient = Address::new([77u8; 20]);
@@ -343,7 +371,7 @@ mod multisig_integration_tests {
     #[test]
     fn test_multisig_insufficient_signatures() {
         let tmp = TempDir::new().unwrap();
-        let mut bc = Blockchain::open(tmp.path()).unwrap();
+        let mut bc = Blockchain::open_with_treasury(tmp.path(), &fixture_treasury()).unwrap();
 
         let treasury_addr = treasury_address();
         let recipient = Address::new([77u8; 20]);
@@ -398,7 +426,7 @@ mod multisig_integration_tests {
     #[test]
     fn test_multisig_unauthorized_signer() {
         let tmp = TempDir::new().unwrap();
-        let mut bc = Blockchain::open(tmp.path()).unwrap();
+        let mut bc = Blockchain::open_with_treasury(tmp.path(), &fixture_treasury()).unwrap();
 
         let treasury_addr = treasury_address();
         let recipient = Address::new([77u8; 20]);
@@ -451,7 +479,7 @@ mod multisig_integration_tests {
     #[test]
     fn test_multisig_replay_protection() {
         let tmp = TempDir::new().unwrap();
-        let mut bc = Blockchain::open(tmp.path()).unwrap();
+        let mut bc = Blockchain::open_with_treasury(tmp.path(), &fixture_treasury()).unwrap();
 
         let treasury_addr = treasury_address();
         let recipient = Address::new([77u8; 20]);

@@ -321,6 +321,8 @@ docker compose run --rm node dezon-wallet info --key-file /tmp/key.json \
 
 This starts one **validator** (proposes blocks), one **full** node (validates), and one **light** node (submits transactions).
 
+Create the validator chain first with `dezon-node genesis` (see Treasury Signer Generation). `start` opens that chain and does not create one.
+
 ### 1. Start the validator node
 
 ```bash
@@ -443,20 +445,36 @@ derivation) to produce BLS12-381 keypairs. The default Dezon derivation path is
 
 ### Treasury Signer Generation
 
-Derive all 7 treasury signer keys from a single mnemonic (mainnet genesis
-key generation). Each signer is at `m/44'/1183'/0'/0'/0'` through
-`m/44'/1183'/0'/0'/6'`:
+Each of the seven treasury signers generates a key on their own machine,
+from their own mnemonic. Only the public key leaves that machine.
 
 ```bash
-# Generate all 7 treasury signer key files into a directory
+# On each signer's machine, with that signer's own mnemonic
 ./dezon-wallet treasury-gen \
-    "your mnemonic phrase here" \
+    "this signer's mnemonic phrase" \
     --output-dir treasury_keys/
-
-# Output: treasury_keys/treasury_signer_0.json … treasury_signer_6.json
-# ⚠️  Distribute each signer key to a separate secure location.
-# ⚠️  5-of-7 threshold — any 5 of 7 signers can authorize treasury transfers.
 ```
+
+Collect the seven `public_key_hex` values, plus the treasury address, into
+`treasury.json`:
+
+```json
+{
+  "address": "0x…20-byte treasury address…",
+  "threshold": 5,
+  "signers": ["…48-byte public key…", "…", "…", "…", "…", "…", "…"]
+}
+```
+
+Then create the chain. `dezon-node start` opens an existing chain and refuses
+an empty data directory.
+
+```bash
+./dezon-node genesis --treasury-config treasury.json --data-dir ./data/validator
+```
+
+The 5-of-7 threshold means any 5 of the 7 signers can authorize a treasury
+transfer. Secret keys stay on the signer machines.
 
 
 

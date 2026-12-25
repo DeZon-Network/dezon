@@ -1369,7 +1369,11 @@ mod tests {
 
     fn test_state() -> Arc<ApiState> {
         let dir = tempfile::tempdir().unwrap();
-        let bc = Blockchain::open(dir.path()).unwrap();
+        let bc = Blockchain::open_with_treasury(
+            dir.path(),
+            &dezon_core::chain::genesis::treasury_genesis_config(),
+        )
+        .unwrap();
         // Mint some tokens to a test address
         let addr = Address::new([42u8; 20]);
         bc.state()
@@ -1480,7 +1484,11 @@ mod tests {
     #[tokio::test]
     async fn test_transfer_endpoint() {
         let dir = tempfile::tempdir().unwrap();
-        let bc = Blockchain::open(dir.path()).unwrap();
+        let bc = Blockchain::open_with_treasury(
+            dir.path(),
+            &dezon_core::chain::genesis::treasury_genesis_config(),
+        )
+        .unwrap();
 
         // Generate a BLS keypair for the sender so we can sign the transfer
         let sender_keypair = BlsKeyPair::generate().unwrap();

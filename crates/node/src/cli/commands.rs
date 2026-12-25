@@ -51,6 +51,22 @@ pub enum Commands {
         #[arg(long, default_value = "http://localhost:8000")]
         node: String,
     },
+
+    /// Create a new chain from a treasury configuration of public keys.
+    ///
+    /// Each signer generates their own key on their own machine
+    /// (`dezon-wallet treasury-gen` with that signer's mnemonic) and shares
+    /// only the public key. The file lists those seven public keys. Secret
+    /// keys never go into the file.
+    Genesis {
+        /// JSON file with the treasury address and seven signer public keys.
+        #[arg(long)]
+        treasury_config: PathBuf,
+
+        /// Data directory that will hold the new chain.
+        #[arg(long, default_value = "./data")]
+        data_dir: PathBuf,
+    },
 }
 
 /// Execute a CLI command.
@@ -66,7 +82,65 @@ pub async fn execute_command(cli: Cli) -> Result<()> {
         } => start_node(node_type, port, api_port, peers, data_dir, key_file).await,
 
         Commands::Status { node } => get_status(node).await,
+
+        Commands::Genesis {
+            treasury_config,
+            data_dir,
+        } => create_genesis(treasury_config, data_dir),
     }
+}
+
+/// JSON treasury file: public keys only.
+#[derive(serde::Deserialize)]
+struct TreasuryFile {
+    address: String,
+    threshold: usize,
+    signers: Vec<String>,
+    #[serde(default)]
+    nonce: u64,
+}
+
+/// Write a new chain whose treasury is the public keys in `treasury_config`.
+fn create_genesis(treasury_config: PathBuf, data_dir: PathBuf) -> Result<()> {
+    use dezon_core::chain::blockchain::Blockchain;
+    use dezon_core::chain::genesis::validate_treasury_config;
+    use dezon_core::types::{Address, MultisigConfig, PublicKeyBytes};
+
+    let raw = std::fs::read_to_string(&treasury_config)
+        .with_context(|| format!("Failed to read {}", treasury_config.display()))?;
+    let file: TreasuryFile =
+        serde_json::from_str(&raw).context("treasury config is not valid JSON")?;
+    let mut signers = Vec::with_capacity(file.signers.len());
+    for (i, hex_key) in file.signers.iter().enumerate() {
+        let key = hex_key.strip_prefix("0x").unwrap_or(hex_key);
+        let bytes = hex::decode(key).with_context(|| format!("signer {i} is not hex"))?;
+        let arr: [u8; 48] = bytes
+            .try_into()
+            .map_err(|_| anyhow::anyhow!("signer {i} must be a 48-byte public key"))?;
+        signers.push(PublicKeyBytes(arr));
+    }
+    let treasury = MultisigConfig {
+        address: Address::from_hex(&file.address).context("treasury address")?,
+        signers,
+        threshold: file.threshold,
+        nonce: file.nonce,
+    };
+    validate_treasury_config(&treasury)?;
+    std::fs::create_dir_all(&data_dir)?;
+    if Blockchain::open(&data_dir).is_ok() {
+        anyhow::bail!(
+            "a chain already exists at {}; refusing to replace its treasury",
+            data_dir.display()
+        );
+    }
+    let chain = Blockchain::open_with_treasury(&data_dir, &treasury)?;
+    println!(
+        "Genesis written to {} (height {})",
+        data_dir.display(),
+        chain.height()
+    );
+    println!("Treasury address: {}", treasury.address.to_hex());
+    Ok(())
 }
 
 /// Start the node based on the provided arguments.

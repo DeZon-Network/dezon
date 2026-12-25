@@ -24,4 +24,6 @@ chrono = { workspace = true }
 rand = { workspace = true }
 
 [dev-dependencies]
+# Test chains use the deterministic treasury fixture.
+dezon-core = { workspace = true, features = ["test-fixtures"] }
 tempfile = { workspace = true }

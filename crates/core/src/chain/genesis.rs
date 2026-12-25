@@ -11,10 +11,11 @@ use crate::chain::state::State;
 /// All amounts use u128 with 18 decimal places:
 /// 1 token = 10^18 base units (wei-like).
 use crate::chain::store::ChainStore;
+#[cfg(any(test, feature = "test-fixtures"))]
 use crate::crypto::bls::BlsKeyPair;
 use crate::crypto::seed::Wallet;
 use crate::types::{Address, Block, BlockHeader, MultisigConfig, PublicKeyBytes};
-use anyhow::Result;
+use anyhow::{bail, ensure, Result};
 
 /// Byte prefix for u128-encoded values in state storage.
 const U128_PREFIX: u8 = 0x02;
@@ -58,7 +59,13 @@ fn encode_u128(value: u128) -> [u8; 17] {
 /// 3. Treasury multisig account (5-of-7, 1B DEZ)
 /// 4. Total supply tracking
 /// 5. Initial VRF seed
-pub fn create_genesis(store: &ChainStore) -> Result<(Block, State)> {
+///
+/// `treasury` names the treasury account and its signers. Production chains
+/// pass public keys that each signer generated on their own machine; see
+/// [`validate_treasury_config`].
+pub fn create_genesis(store: &ChainStore, treasury: &MultisigConfig) -> Result<(Block, State)> {
+    validate_treasury_config(treasury)?;
+
     // Create genesis block
     let mut header = BlockHeader::genesis();
     header.state_root = [0u8; 32];
@@ -79,7 +86,7 @@ pub fn create_genesis(store: &ChainStore) -> Result<(Block, State)> {
     let mut total_supply: u128 = 0;
 
     // Create treasury multisig account (5-of-7)
-    let treasury_config = treasury_genesis_config();
+    let treasury_config = treasury.clone();
     let treasury_addr = treasury_config.address;
     //println!("Treasury Address: {}", treasury_addr);
     //for signer in &treasury_config.signers {
@@ -93,6 +100,9 @@ pub fn create_genesis(store: &ChainStore) -> Result<(Block, State)> {
     multisig_key.extend_from_slice(treasury_addr.as_bytes());
     let multisig_bytes = bincode::serialize(&treasury_config)?;
     store.put_state(&multisig_key, &multisig_bytes)?;
+    // Record which account is the treasury so a Colony chain can reuse the
+    // same signers without a second copy of the public-key file.
+    store.put_state(b"treasury_address", treasury_addr.as_bytes())?;
 
     // Mint 1B DEZ to the treasury
     let mut treasury_balance_key = Vec::with_capacity(8 + 20);
@@ -110,6 +120,38 @@ pub fn create_genesis(store: &ChainStore) -> Result<(Block, State)> {
     store.set_genesis_hash(&block.hash)?;
 
     Ok((block, state))
+}
+
+/// Check that a treasury configuration is a well-formed 5-of-7 multisig.
+///
+/// Requires the fixed [`TREASURY_SIGNER_COUNT`] signers and
+/// [`TREASURY_THRESHOLD`] threshold, seven distinct keys, a valid BLS public
+/// key for every signer, a fresh nonce, and a treasury address that is not
+/// derived from one of the signer keys.
+pub fn validate_treasury_config(config: &MultisigConfig) -> Result<()> {
+    ensure!(
+        config.signers.len() == TREASURY_SIGNER_COUNT,
+        "treasury needs {} signers, got {}",
+        TREASURY_SIGNER_COUNT,
+        config.signers.len()
+    );
+    ensure!(
+        config.threshold == TREASURY_THRESHOLD,
+        "treasury threshold must be {}, got {}",
+        TREASURY_THRESHOLD,
+        config.threshold
+    );
+    ensure!(config.nonce == 0, "treasury nonce must start at 0");
+    let mut seen = std::collections::BTreeSet::new();
+    for signer in &config.signers {
+        blst::min_pk::PublicKey::key_validate(signer.as_bytes())
+            .map_err(|e| anyhow::anyhow!("invalid treasury signer key: {e:?}"))?;
+        ensure!(seen.insert(signer.0), "duplicate treasury signer");
+        if Address::from_public_key(signer.as_bytes()) == config.address {
+            bail!("treasury address must differ from every signer address");
+        }
+    }
+    Ok(())
 }
 
 /// Derive a genesis address from a seed string.
@@ -135,10 +177,14 @@ pub fn genesis_accounts() -> Vec<(Address, u128)> {
 
 /// Get the deterministic treasury multisig configuration for genesis.
 ///
+/// Test fixture only. Anyone can derive these keys from the source code, so a
+/// chain created with this configuration has no treasury security.
+///
 /// Generates 7 signer keypairs from seeds `"treasury_signer_1"` through
 /// `"treasury_signer_7"`. The treasury address is derived from seed `"treasury"`.
 ///
 /// Returns the `MultisigConfig` with 5-of-7 threshold.
+#[cfg(any(test, feature = "test-fixtures"))]
 pub fn treasury_genesis_config() -> MultisigConfig {
     let treasury_address = genesis_address("treasury");
 
@@ -209,7 +255,8 @@ pub fn treasury_genesis_config_from_wallet(
 /// Generate a treasury signer keypair from its 1-based index (1..=7).
 ///
 /// Useful for testing and tooling — each signer's key is deterministic from
-/// the seed `"treasury_signer_N"`.
+/// the seed `"treasury_signer_N"`. Test fixture only: the seeds are public.
+#[cfg(any(test, feature = "test-fixtures"))]
 pub fn treasury_signer_keypair(index: usize) -> BlsKeyPair {
     assert!(
         (1..=TREASURY_SIGNER_COUNT).contains(&index),
@@ -221,6 +268,8 @@ pub fn treasury_signer_keypair(index: usize) -> BlsKeyPair {
 }
 
 /// Get the treasury address (deterministic from seed "treasury").
+/// Test fixture only; production treasuries use the address in their config.
+#[cfg(any(test, feature = "test-fixtures"))]
 pub fn treasury_address() -> Address {
     genesis_address("treasury")
 }
@@ -235,7 +284,7 @@ mod tests {
         let tmp = TempDir::new().unwrap();
         let store = ChainStore::open(tmp.path()).unwrap();
 
-        let (block, state) = create_genesis(&store).unwrap();
+        let (block, state) = create_genesis(&store, &treasury_genesis_config()).unwrap();
 
         assert!(block.is_genesis());
         assert_eq!(block.height(), 0);
@@ -302,5 +351,36 @@ mod tests {
     #[should_panic]
     fn test_treasury_signer_invalid_index() {
         treasury_signer_keypair(0); // should panic
+    }
+
+    #[test]
+    fn test_treasury_config_validation_rejects_bad_configs() {
+        let good = treasury_genesis_config();
+        validate_treasury_config(&good).unwrap();
+
+        let mut six = good.clone();
+        six.signers.pop();
+        assert!(validate_treasury_config(&six).is_err());
+
+        let mut threshold = good.clone();
+        threshold.threshold = 4;
+        assert!(validate_treasury_config(&threshold).is_err());
+
+        let mut duplicate = good.clone();
+        duplicate.signers[1] = duplicate.signers[0];
+        assert!(validate_treasury_config(&duplicate).is_err());
+
+        let mut invalid = good.clone();
+        invalid.signers[2] = PublicKeyBytes([0xff; 48]);
+        assert!(validate_treasury_config(&invalid).is_err());
+
+        let mut signer_address = good.clone();
+        signer_address.address = Address::from_public_key(good.signers[0].as_bytes());
+        assert!(validate_treasury_config(&signer_address).is_err());
+
+        let tmp = TempDir::new().unwrap();
+        let store = ChainStore::open(tmp.path()).unwrap();
+        assert!(create_genesis(&store, &threshold).is_err());
+        assert!(store.genesis_hash().unwrap().is_none());
     }
 }

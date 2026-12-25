@@ -20,6 +20,8 @@ utoipa = { workspace = true }
 utoipa-swagger-ui = { workspace = true }
 
 [dev-dependencies]
+# Test chains use the deterministic treasury fixture.
+dezon-core = { workspace = true, features = ["test-fixtures"] }
 tempfile = { workspace = true }
 tower = { workspace = true }
 

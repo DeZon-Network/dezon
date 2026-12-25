@@ -21,5 +21,10 @@ rocksdb = { workspace = true }
 rand_chacha = { workspace = true }
 rand = { workspace = true }
 
+[features]
+# Exposes the deterministic treasury fixture keys. Anyone can derive them, so
+# never enable this for a chain that holds value.
+test-fixtures = []
+
 [dev-dependencies]
 tempfile = { workspace = true }
