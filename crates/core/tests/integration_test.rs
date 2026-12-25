@@ -50,6 +50,52 @@ mod chain_integration_tests {
         assert_eq!(retrieved.transactions.len(), 1);
     }
 
+    /// A block pays its proposer one reward, however many transactions it holds.
+    #[test]
+    fn test_block_reward_minted_once_per_block() {
+        use dezon_core::crypto::bls::BlsKeyPair;
+
+        let tmp = TempDir::new().unwrap();
+        let mut bc = Blockchain::open(tmp.path()).unwrap();
+        let reward: u128 = 10 * 1_000_000_000_000_000_000;
+
+        // Block validation checks every nonce against the state before the
+        // block, so the three transactions come from three senders.
+        let mut txs = Vec::new();
+        for _ in 0..3 {
+            let keypair = BlsKeyPair::generate().unwrap();
+            let sender = keypair.address();
+            bc.state()
+                .mint(&sender, 1_000 * 1_000_000_000_000_000_000u128)
+                .unwrap();
+            bc.state()
+                .put_public_key(&sender, keypair.public_key_bytes())
+                .unwrap();
+            let mut tx = Transaction::new_transfer(
+                1_000_000_000_000_000_000,
+                Address::new([8u8; 20]),
+                sender,
+                0,
+                1,
+            );
+            tx.signature = keypair.sign(&tx.signing_hash()).unwrap();
+            txs.push(tx);
+        }
+        assert_eq!(txs.len(), 3);
+
+        let proposer = Address::new([7u8; 20]);
+        let supply_before = bc.state().total_supply().unwrap();
+        let proposer_before = bc.state().get_balance(&proposer).unwrap();
+        let header = BlockHeader::new(bc.latest_block().unwrap().hash, 1, proposer);
+        bc.add_block(&Block::new(header, txs)).unwrap();
+
+        assert_eq!(bc.state().total_supply().unwrap(), supply_before + reward);
+        assert_eq!(
+            bc.state().get_balance(&proposer).unwrap(),
+            proposer_before + reward
+        );
+    }
+
     #[test]
     fn test_blockchain_persistence() {
         let tmp = TempDir::new().unwrap();

@@ -301,11 +301,13 @@ impl Blockchain {
                     self.state.add_balance(&tx.recipient, tx.amount)?;
                 }
             }
-
-            // Award block reward to proposer (10 tokens with 18 decimals)
-            let reward: u128 = 10 * 1_000_000_000_000_000_000; // 10 * 10^18
-            self.state.mint(&block.header.proposer, reward)?;
         }
+
+        // Award the block reward once per block (10 tokens with 18 decimals).
+        // Minting inside the transaction loop created new tokens for every
+        // transaction, so a block with more transactions minted more supply.
+        let reward: u128 = 10 * 1_000_000_000_000_000_000; // 10 * 10^18
+        self.state.mint(&block.header.proposer, reward)?;
 
         // Store committee if this is a rotation boundary
         if block.header.height.is_multiple_of(10) {
